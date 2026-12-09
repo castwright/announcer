@@ -39,34 +39,38 @@ type webServer struct {
 	env    *Env
 	token  string
 	sendMu sync.Mutex // one send or retry at a time: a double click mustn't post twice
+
+	// Plugin mode (castwright_on.go) sets these.
+	headerToken bool                     // the token may come as X-Announcer-Token instead of the cookie
+	extraVars   func() map[string]string // the engine's variables; a request's own win
+	more        func(*http.ServeMux)     // more routes
 }
 
-func cmdServe(ctx context.Context, env *Env, args []string) error {
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	fs.SetOutput(env.Stderr)
-	addr := fs.String("addr", "127.0.0.1:7466", "where to listen (loopback only)")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	host, _, err := net.SplitHostPort(*addr)
+// dockTokenHeader carries the token for pages that can't hold the cookie
+// (the dock, in a frame of another origin).
+const dockTokenHeader = "X-Announcer-Token"
+
+func newWebServer(env *Env) *webServer {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	return &webServer{env: env, token: hex.EncodeToString(b[:])}
+}
+
+// loopbackAddr refuses an address that isn't this computer's.
+func loopbackAddr(addr string) error {
+	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return err
 	}
 	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		return fmt.Errorf("--addr %s isn't loopback: the web UI only listens on this computer", *addr)
+		return fmt.Errorf("--addr %s isn't loopback: announcer only listens on this computer", addr)
 	}
-	if _, err := load(env); err != nil {
-		return err
-	}
-	ln, err := net.Listen("tcp", *addr)
-	if err != nil {
-		return err
-	}
-	var b [16]byte
-	_, _ = rand.Read(b[:])
-	ws := &webServer{env: env, token: hex.EncodeToString(b[:])}
-	srv := &http.Server{Handler: ws.routes(), ReadHeaderTimeout: 10 * time.Second}
-	fmt.Fprintf(env.Stdout, "announcer is at http://%s/?t=%s\n(only this computer can reach it; Ctrl-C stops it)\n", ln.Addr(), ws.token)
+	return nil
+}
+
+// serveUntil serves h on ln until ctx ends.
+func serveUntil(ctx context.Context, ln net.Listener, h http.Handler) error {
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -79,6 +83,28 @@ func cmdServe(ctx context.Context, env *Env, args []string) error {
 	return nil
 }
 
+func cmdServe(ctx context.Context, env *Env, args []string) error {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	fs.SetOutput(env.Stderr)
+	addr := fs.String("addr", "127.0.0.1:7466", "where to listen (loopback only)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if err := loopbackAddr(*addr); err != nil {
+		return err
+	}
+	if _, err := load(env); err != nil {
+		return err
+	}
+	ln, err := net.Listen("tcp", *addr)
+	if err != nil {
+		return err
+	}
+	ws := newWebServer(env)
+	fmt.Fprintf(env.Stdout, "announcer is at http://%s/?t=%s\n(only this computer can reach it; Ctrl-C stops it)\n", ln.Addr(), ws.token)
+	return serveUntil(ctx, ln, ws.routes())
+}
+
 func (ws *webServer) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", ws.index)
@@ -88,6 +114,9 @@ func (ws *webServer) routes() http.Handler {
 	mux.HandleFunc("POST /api/preview", ws.api(ws.preview))
 	mux.HandleFunc("POST /api/send", ws.api(ws.send))
 	mux.HandleFunc("POST /api/retry", ws.api(ws.retry))
+	if ws.more != nil {
+		ws.more(mux)
+	}
 	return ws.guard(mux)
 }
 
@@ -106,6 +135,18 @@ func loopbackHost(h string) bool {
 func (ws *webServer) authed(r *http.Request) bool {
 	c, err := r.Cookie(cookieName)
 	return err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(ws.token)) == 1
+}
+
+// apiAuthed is an API call's check: the cookie plus the custom header, or in
+// plugin mode the token in its own header. Either header makes a cross-site
+// request need a CORS preflight, which this server never answers.
+func (ws *webServer) apiAuthed(r *http.Request) bool {
+	if ws.headerToken {
+		if t := r.Header.Get(dockTokenHeader); t != "" {
+			return subtle.ConstantTimeCompare([]byte(t), []byte(ws.token)) == 1
+		}
+	}
+	return ws.authed(r) && r.Header.Get(tokenHeader) == "1"
 }
 
 func (ws *webServer) guard(next http.Handler) http.Handler {
@@ -146,7 +187,7 @@ type apiFunc func(r *http.Request, l *loaded) (any, int, error)
 // config.toml show without a restart), and writes JSON.
 func (ws *webServer) api(fn apiFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !ws.authed(r) || r.Header.Get(tokenHeader) != "1" {
+		if !ws.apiAuthed(r) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
@@ -284,8 +325,21 @@ func (ws *webServer) preview(r *http.Request, l *loaded) (any, int, error) {
 	if err := decode(r, &req); err != nil {
 		return nil, 0, err
 	}
-	p, err := send.Build(l.cfg, l.adapters, req, ws.env.Now())
+	p, err := send.Build(l.cfg, l.adapters, ws.withEngineVars(req), ws.env.Now())
 	return p, 0, err
+}
+
+// withEngineVars adds the engine's variables under the request's own.
+func (ws *webServer) withEngineVars(req send.Request) send.Request {
+	if ws.extraVars == nil {
+		return req
+	}
+	vars := ws.extraVars()
+	for k, v := range req.Vars {
+		vars[k] = v
+	}
+	req.Vars = vars
+	return req
 }
 
 // sendRequest is a Request plus the texts the person saw: the send goes out
@@ -300,7 +354,7 @@ func (ws *webServer) send(r *http.Request, l *loaded) (any, int, error) {
 	if err := decode(r, &req); err != nil {
 		return nil, 0, err
 	}
-	p, err := send.Build(l.cfg, l.adapters, req.Request, ws.env.Now())
+	p, err := send.Build(l.cfg, l.adapters, ws.withEngineVars(req.Request), ws.env.Now())
 	if err != nil {
 		return nil, 0, err
 	}

@@ -1,0 +1,29 @@
+# announcer as a Castwright plugin (plugin API v1). To use it, put this
+# folder's files and the announcer binary in
+#   <config>/castwright/plugins/announcer/
+# (~/.config on Linux, ~/Library/Application Support on macOS, %APPDATA% on
+# Windows) and enable announcer in the booth's plugin manager. See README.md.
+#
+# `version` is stamped with announcer's own version when a release is built;
+# it has nothing to do with `api`.
+id = "announcer"
+name = "announcer"
+version = "0.0.0-dev"
+api = "1"
+licence = "MIT"
+homepage = "https://github.com/castwright/announcer"
+description = "One go-live post to Discord, Bluesky, Twitch and YouTube, one tap from the dock."
+
+permissions = ["state:read", "actions:provide", "docks:provide"]
+
+[run]
+command = "announcer"
+args = ["--castwright"]
+health = "/healthz"
+
+[provides]
+docks = [{ id = "dock", name = "Announce", path = "/dock" }]
+actions = [
+  { id = "announce.send", name = "Announce going live", params = "schemas/announce-send.json" },
+  { id = "announce.retry", name = "Retry the announcement", params = "schemas/announce-retry.json" },
+]

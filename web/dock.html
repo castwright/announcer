@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Announce</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f6f4; --panel: #fff; --text: #1d1d1b; --muted: #6b6b66; --line: #dedcd6;
+    --accent: #5b3fd1; --ok: #1f7a4a; --bad: #b3261e; --warn: #9a6200; --unknown: #6d4fb3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --panel: #1f1f1d; --text: #ecebe6; --muted: #9b9a93; --line: #34332f;
+      --accent: #a08cff; --ok: #5cc98f; --bad: #ff8a80; --warn: #f0b45a; --unknown: #b9a6ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { padding: 10px; }
+  #status { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
+  .dot.live { background: var(--bad); } .dot.on { background: var(--ok); }
+  .meta { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+  select { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; width: 100%; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+  .card.blocked { border-color: var(--bad); opacity: .8; }
+  .card b { font-size: 13px; }
+  .card .text { white-space: pre-wrap; margin-top: 2px; }
+  .problem { font-size: 12px; margin-top: 2px; }
+  .problem.error { color: var(--bad); } .problem.warn { color: var(--warn); } .problem.info { color: var(--muted); }
+  button { font: inherit; font-weight: 700; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+  #go { width: 100%; padding: 14px; font-size: 17px; margin: 8px 0; }
+  #go.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  .result { display: grid; grid-template-columns: 18px auto 1fr; gap: 6px; padding: 2px 0; align-items: baseline; font-size: 13px; }
+  .sent { color: var(--ok); } .failed { color: var(--bad); } .unknown { color: var(--unknown); } .skipped { color: var(--muted); }
+  .result a { color: var(--accent); word-break: break-all; }
+  #msg { min-height: 18px; font-size: 13px; }
+  #msg.error { color: var(--bad); } #msg.ok { color: var(--ok); }
+</style>
+</head>
+<body>
+<main>
+  <div id="status"><span class="dot" id="dot"></span><b id="headline">Connecting…</b></div>
+  <p class="meta" id="info"></p>
+  <select id="template" aria-label="Template"></select>
+  <div id="cards"></div>
+  <button id="go" disabled>Announce</button>
+  <div id="msg" role="status"></div>
+  <div id="results"></div>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") n.className = v;
+    else if (v !== false && v != null) n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids) if (k != null) n.append(k);
+  return n;
+};
+const MARK = { sent: "✓", failed: "✗", unknown: "?", skipped: "–" };
+
+let token = "", state = null, plan = null, picked = "", busy = false;
+
+async function api(path, body) {
+  const opts = { headers: { "X-Announcer-Token": token } };
+  if (body !== undefined) {
+    opts.method = "POST";
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  return data;
+}
+
+function say(text, kind = "") { $("msg").textContent = text; $("msg").className = kind; }
+
+function since(unix) {
+  const m = Math.max(0, Math.round((Date.now() / 1000 - unix) / 60));
+  return m < 1 ? "just now" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+function renderStatus() {
+  const s = state.stream || {};
+  let head, dot = "";
+  if (!state.connected) head = "Castwright isn't connected";
+  else if (s.no_state) { head = "Can't see the stream (grant state:read)"; dot = "on"; }
+  else if (s.live) { head = state.done ? "Live · announced" : "Live · not announced yet"; dot = "live"; }
+  else { head = "Off air"; dot = "on"; }
+  $("headline").textContent = head;
+  $("dot").className = "dot " + dot;
+  const bits = [];
+  if (s.live && s.since_unix) bits.push(`live ${since(s.since_unix)}`);
+  if (s.stream_type_name || s.stream_type) bits.push(s.stream_type_name || s.stream_type);
+  if (s.title) bits.push(`“${s.title}”`);
+  if (s.game) bits.push(s.game);
+  $("info").textContent = bits.join(" · ");
+}
+
+function renderTemplates() {
+  const sel = $("template");
+  const want = picked || state.template || "";
+  sel.replaceChildren(el("option", { value: "" }, "default template"),
+    ...state.templates.map((n) => el("option", { value: n }, n)));
+  sel.value = state.templates.includes(want) ? want : "";
+}
+
+function renderPlan() {
+  const box = $("cards");
+  box.replaceChildren();
+  if (!plan) return;
+  for (const d of plan.drafts) {
+    const blocked = (d.problems || []).some((p) => p.level === "error");
+    const card = el("div", { class: "card" + (blocked ? " blocked" : "") }, el("b", {}, d.target), el("div", { class: "text" }, d.text));
+    for (const p of d.problems || []) card.append(el("div", { class: "problem " + p.level }, p.message));
+    box.append(card);
+  }
+}
+
+function renderButton() {
+  const go = $("go");
+  const ok = plan && plan.drafts.some((d) => !(d.problems || []).some((p) => p.level === "error"));
+  go.disabled = busy || !ok;
+  go.textContent = busy ? "Sending…" : state && state.done ? "Announce again" : "Announce";
+  go.className = state && state.ready ? "primary" : "";
+}
+
+function renderResults(it) {
+  const box = $("results");
+  box.replaceChildren();
+  if (!it) return;
+  for (const d of it.drafts) {
+    const r = it.latest[d.target];
+    if (!r) continue;
+    let detail = r.state === "sent" && r.url ? el("a", { href: r.url, target: "_blank", rel: "noopener noreferrer" }, r.url) : (r.error || r.state);
+    if (r.state === "unknown") detail = `no answer (${r.error}); it may have posted`;
+    box.append(el("div", { class: "result" }, el("span", { class: r.state }, MARK[r.state] || "·"), el("b", {}, d.target), el("span", {}, detail)));
+  }
+  const failed = it.drafts.filter((d) => it.latest[d.target]?.state === "failed").map((d) => d.target);
+  if (failed.length) {
+    const b = el("button", {}, `Retry ${failed.join(", ")}`);
+    b.addEventListener("click", () => retry(it.id, failed));
+    box.append(b);
+  }
+}
+
+async function preview() {
+  try {
+    plan = await api("/api/preview", { template: $("template").value });
+  } catch (e) { plan = null; say(e.message, "error"); }
+  renderPlan();
+  renderButton();
+}
+
+async function refresh() {
+  try {
+    state = await api("/api/dock/state");
+  } catch (e) { say(e.message, "error"); return; }
+  renderStatus();
+  const before = $("template").value;
+  renderTemplates();
+  renderResults(state.last);
+  if (!busy && (!plan || before !== $("template").value || plan._title !== state.stream?.title)) {
+    await preview();
+    if (plan) plan._title = state.stream?.title;
+  }
+  renderButton();
+}
+
+async function announce() {
+  if (!plan) return;
+  if (state.done && !confirm("This go-live was already announced. Post it again?")) return;
+  if (state.connected && state.stream && !state.stream.no_state && !state.stream.live && !confirm("Castwright isn't live. Announce anyway?")) return;
+  const expect = {};
+  for (const d of plan.drafts) expect[d.target] = d.text;
+  busy = true; renderButton(); say("Sending…");
+  try {
+    const it = await api("/api/dock/announce", { template: $("template").value, force: true, expect });
+    renderResults(it);
+    const bad = Object.values(it.latest).filter((r) => r.state !== "sent").length;
+    say(bad ? "Sent, with problems below." : "Announced.", bad ? "error" : "ok");
+  } catch (e) { say(e.message, "error"); }
+  busy = false;
+  await refresh();
+}
+
+async function retry(id, targets) {
+  busy = true; renderButton(); say("Retrying…");
+  try {
+    const it = await api("/api/retry", { id, targets });
+    renderResults(it);
+    say("Retried.", "ok");
+  } catch (e) { say(e.message, "error"); }
+  busy = false;
+  await refresh();
+}
+
+$("template").addEventListener("change", () => { picked = $("template").value; preview(); });
+$("go").addEventListener("click", announce);
+
+(async () => {
+  try {
+    token = (await (await fetch("/api/dock/session")).json()).token;
+  } catch (e) { say("Can't reach announcer.", "error"); return; }
+  await refresh();
+  setInterval(() => { if (!busy) refresh(); }, 3000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "announce.send params",
+  "description": "Post the go-live announcement to every target the template names, with the engine's title, category and stream type filled in. It answers once the send has started: the dock shows how each target did. Refused while off air, or when this go-live was already announced, unless force is set.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "template": {
+      "description": "The template to use. Default: the one named for the active stream type (BENCH uses bench), else the config's default.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "force": {
+      "description": "Send even though this go-live was already announced, or nothing is live.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {},
+    { "template": "dj" },
+    { "force": true }
+  ]
+}

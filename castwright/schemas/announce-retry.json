@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "announce.retry params",
+  "description": "Send the last announcement again to the targets that failed. A target whose result is unknown (it may have posted) is left alone unless unknown is set.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "description": "The send to retry. Default: the last announcement.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "unknown": {
+      "description": "Also retry targets whose result is unknown.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {},
+    { "unknown": true }
+  ]
+}

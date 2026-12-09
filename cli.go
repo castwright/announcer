@@ -35,6 +35,7 @@ type Env struct {
 	Now        func() time.Time
 	Secrets    func() (secrets.Store, error)
 	ConfigDir  func() (string, error)
+	Getenv     func(string) string
 
 	stdin *bufio.Reader
 }
@@ -59,6 +60,7 @@ Usage:
   announcer retry [<send-id>|last]    send again to the targets that failed
   announcer serve [--addr HOST:PORT]  the same, in a browser on this computer (default 127.0.0.1:7466)
   announcer version
+  announcer --castwright [flags]      run as a Castwright plugin: the dock, and the announce.* actions
 
 Flags for preview and send:
   -t, --template NAME   the template (default: config's default)
@@ -82,7 +84,12 @@ func run(ctx context.Context, args []string, env *Env) int {
 	cmd, rest := args[0], args[1:]
 	var err error
 	code := exitOK
+	if strings.HasPrefix(cmd, "--castwright") {
+		cmd, rest = "--castwright", args
+	}
 	switch cmd {
+	case "--castwright":
+		err = cmdPlugin(ctx, env, rest)
 	case "help", "-h", "--help":
 		printUsage(env)
 		return exitOK

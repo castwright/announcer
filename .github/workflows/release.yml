@@ -70,6 +70,12 @@ jobs:
           mkdir -p "dist/$name"
           go build -trimpath -ldflags "-s -w -X main.version=${ver}" -o "dist/$name/$bin" .
           cp LICENSE README.md "dist/$name/"
+          # The Castwright plugin manifest and schemas, stamped with this version:
+          # the unpacked folder, renamed announcer, is the plugin's folder.
+          cp -R castwright/. "dist/$name/"
+          sed -i.bak "s/^version = \".*\"$/version = \"${ver}\"/" "dist/$name/castwright-plugin.toml"
+          rm "dist/$name/castwright-plugin.toml.bak"
+          grep -qx "version = \"${ver}\"" "dist/$name/castwright-plugin.toml"
           cd dist
           if [ "$GOOS" = windows ]; then
             zip -qr "$name.zip" "$name"
@@ -145,6 +151,12 @@ jobs:
           mkdir -p "dist/$name"
           go build -trimpath -ldflags "-s -w -X main.version=${ver}" -o "dist/$name/announcer" .
           cp LICENSE README.md "dist/$name/"
+          # The Castwright plugin manifest and schemas, stamped with this version:
+          # the unpacked folder, renamed announcer, is the plugin's folder.
+          cp -R castwright/. "dist/$name/"
+          sed -i.bak "s/^version = \".*\"$/version = \"${ver}\"/" "dist/$name/castwright-plugin.toml"
+          rm "dist/$name/castwright-plugin.toml.bak"
+          grep -qx "version = \"${ver}\"" "dist/$name/castwright-plugin.toml"
           echo "NAME=$name" >> "$GITHUB_ENV"
       - name: Sign
         if: env.SIGN == 'true'

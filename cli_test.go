@@ -82,6 +82,7 @@ func (h *harness) env(stdin string) (*Env, *bytes.Buffer, *bytes.Buffer) {
 		Now:        func() time.Time { return time.Date(2026, 12, 8, 18, 30, 0, 0, time.UTC) },
 		Secrets:    func() (secrets.Store, error) { return h.store, nil },
 		ConfigDir:  func() (string, error) { return h.dir, nil },
+		Getenv:     func(string) string { return "" },
 	}, &out, &errb
 }
 

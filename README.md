@@ -54,6 +54,55 @@ the ones that didn't, and the last 20 sends are underneath.
 The page only listens on loopback. The printed link carries a one-run token
 that becomes a cookie, so other pages in your browser can't send through it.
 
+## With Castwright
+
+announcer can run as a [Castwright](https://github.com/castwright/castwright)
+plugin. Going live gets the Announce dock ready, with the stream's title,
+category and stream type filled in. It still waits for you to tap it. A
+Stream Deck key can call `announce.send` instead.
+
+To install it, put the release archive's files in
+`<config>/castwright/plugins/announcer/` (`~/.config` on Linux,
+`~/Library/Application Support` on macOS, `%APPDATA%` on Windows), then enable
+announcer in the booth's plugin manager. It asks for three permissions:
+
+- `state:read`, to see when you go live and what the stream is called
+- `docks:provide`, for the dock
+- `actions:provide`, for `announce.send` and `announce.retry`
+
+The engine starts it, and the dock is at `plugin://announcer/dock`. To run it
+yourself against an engine that's already up, make it a token in the plugin
+manager, save the token to a file, and run:
+
+```bash
+announcer --castwright --castwright-token-file ~/.config/announcer/castwright-token
+```
+
+What the engine adds to your templates:
+
+| Variable | From |
+|---|---|
+| `{title}` | the stream title (Twitch's, else the YouTube broadcast's) |
+| `{game}` | the Twitch category |
+| `{stream_type}` | the active stream type's name |
+| `{youtube_url}` | the watch link for the broadcast this go-live uses |
+
+A template named for the stream type wins: with stream type `BENCH`, the
+`bench` template is picked. Otherwise it uses `default`.
+
+Each go-live gets one announcement. announcer remembers it in
+`castwright.json`, beside `config.toml`. A second tap, a second key press or a
+restart is refused until the next go-live, unless you ask for it again: the
+dock asks first, and the action takes `force: true`. `announce.send` also
+refuses while you're off air. announcer only reads the title and category,
+never changes them: the engine owns those.
+
+`announce.send` answers as soon as the send starts, because an action only
+gets five seconds. The dock shows how each target did. `announce.retry`
+resends to the targets that failed. A target whose result is unknown is left
+alone unless the call says `unknown: true`, because it may already have
+posted.
+
 ## Config
 
 `config.toml` lives in your OS's config folder (`~/Library/Application
@@ -144,6 +193,7 @@ go test -race ./...
 ```
 
 Go 1.27, no cgo. Tests never touch a real platform or your real keyring.
+`go build -tags nocastwright .` leaves Castwright mode out.
 
 ## Licence
 

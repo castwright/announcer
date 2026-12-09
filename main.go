@@ -52,6 +52,7 @@ func main() {
 			return secrets.NewKeyring()
 		},
 		ConfigDir: config.Dir,
+		Getenv:    os.Getenv,
 	}
 	os.Exit(run(ctx, os.Args[1:], env))
 }
