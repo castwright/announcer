@@ -63,6 +63,15 @@ type threadsStored struct {
 	Username  string    `json:"username"`
 }
 
+// KeptSecret is the Threads app secret from the last sign-in.
+func (t *Threads) KeptSecret() string {
+	s, err := t.load()
+	if err != nil {
+		return ""
+	}
+	return s.AppSecret
+}
+
 func (t *Threads) load() (threadsStored, error) {
 	var s threadsStored
 	err := t.base.load(&s, func() bool { return s.Token != "" && s.UserID != "" })

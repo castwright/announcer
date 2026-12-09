@@ -66,6 +66,11 @@ covers all three:
 `instagram` ask for the Meta app secret. Then it gives you a link: open it on
 the same computer and allow it, and announcer takes it from there.
 
+It asks for an app secret once. The secret is kept in the keyring with the
+sign-in, and a later login reuses it: the same target's, or another target's
+on the same app (same `client_id`; Facebook and Instagram count as one Meta
+app). `announcer login --new-secret <target>` asks again, for when you reset it.
+
 Meta only redirects to https, and announcer only listens on plain http on
 your computer. So the redirect is a static page
 ([docs/meta-callback.html](docs/meta-callback.html), on GitHub Pages) that

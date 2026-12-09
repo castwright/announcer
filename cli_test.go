@@ -219,7 +219,10 @@ func TestCLIUsage(t *testing.T) {
 type pasted struct {
 	platform.Adapter
 	secret, address string
+	kept            string // what KeptSecret returns
 }
+
+func (p *pasted) KeptSecret() string { return p.kept }
 
 func (p *pasted) LoginPasted(_ context.Context, secret string, show func(platform.DeviceCode), paste func() (string, error)) (platform.Health, error) {
 	show(platform.DeviceCode{URL: "https://example.com/dialog", Paste: true})
@@ -242,5 +245,52 @@ func TestCLILoginPasted(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "https://example.com/dialog") || !strings.Contains(out.String(), "doesn't load") {
 		t.Errorf("output %s", out)
+	}
+}
+
+// TestCLILoginKeptSecret: a second Meta target reuses the app secret the
+// first already holds, so nothing asks 1Password (or anyone) again.
+func TestCLILoginKeptSecret(t *testing.T) {
+	h := newHarness(t)
+	os.WriteFile(filepath.Join(h.dir, "config.toml"), []byte(`[targets.fb]
+kind = "facebook"
+client_id = "app1"
+config_id = "c"
+[targets.ig]
+kind = "instagram"
+client_id = "app1"
+config_id = "c"
+image_url = "https://example.com/a.jpg"
+[targets.other]
+kind = "instagram"
+client_id = "app2"
+config_id = "c"
+image_url = "https://example.com/a.jpg"
+[templates.a]
+body = "x"
+`), 0o600)
+	adapters := map[string]*pasted{"fb": {kept: "s1"}, "ig": {}, "other": {}}
+	kinds := func() map[string]platform.Kind {
+		k := platform.Kind{Prompt: "The Meta app secret", New: func(d platform.Deps) platform.Adapter { return adapters[d.ID] }}
+		return map[string]platform.Kind{"facebook": k, "instagram": k}
+	}
+	login := func(input string, args ...string) (string, *pasted) {
+		env, out, errs := h.env(input)
+		env.Kinds = kinds()
+		if code := run(context.Background(), append([]string{"login"}, args...), env); code != 0 {
+			t.Fatalf("login %v: exit %d: %s %s", args, code, out, errs)
+		}
+		return out.String(), adapters[args[len(args)-1]]
+	}
+
+	out, p := login("https://x/callback?code=c\n", "ig")
+	if p.secret != "s1" || !strings.Contains(out, "already stored for fb") {
+		t.Errorf("reuse: secret %q, output %s", p.secret, out)
+	}
+	if _, p = login("typed\nhttps://x/callback?code=c\n", "other"); p.secret != "typed" {
+		t.Errorf("another app's target took someone else's secret: %q", p.secret)
+	}
+	if _, p = login("fresh\nhttps://x/callback?code=c\n", "--new-secret", "ig"); p.secret != "fresh" {
+		t.Errorf("--new-secret: %q", p.secret)
 	}
 }

@@ -52,7 +52,8 @@ const usage = `announcer sends one go-live message to every platform at once.
 Usage:
   announcer init                      write an example config.toml
   announcer targets                   list targets and whether each is ready
-  announcer login <target>            sign a target in (webhook URL, app password, or the browser)
+  announcer login [--new-secret] <target>  sign a target in (webhook URL, app password, or the browser);
+                                      an app secret already stored for this app is reused
   announcer logout <target>           forget it
   announcer preview [flags]           show each target's message, without sending
   announcer send [flags]              send it
@@ -226,6 +227,36 @@ func cmdTargets(ctx context.Context, env *Env) error {
 	return nil
 }
 
+// keptSecret finds an app secret announcer already holds for id: its own,
+// else one from another target of the same kind of app (same client_id).
+func keptSecret(l *loaded, id string) (secret, from string) {
+	t := l.cfg.Targets[id]
+	ids := append([]string{id}, l.cfg.TargetIDs()...)
+	for _, other := range ids {
+		o := l.cfg.Targets[other]
+		if other != id && (t.ClientID == "" || o.ClientID != t.ClientID || !sameApp(o.Kind, t.Kind)) {
+			continue
+		}
+		if k, ok := l.adapters[other].(platform.SecretKeeper); ok {
+			if s := k.KeptSecret(); s != "" {
+				return s, other
+			}
+		}
+	}
+	return "", ""
+}
+
+// sameApp: Facebook and Instagram targets sign in through the same Meta app.
+func sameApp(a, b string) bool {
+	group := func(k string) string {
+		if k == "facebook" || k == "instagram" {
+			return "meta"
+		}
+		return k
+	}
+	return group(a) == group(b)
+}
+
 func oneTarget(l *loaded, args []string) (string, error) {
 	if len(args) != 1 {
 		return "", fmt.Errorf("name one target (have: %s)", strings.Join(l.cfg.TargetIDs(), ", "))
@@ -242,6 +273,10 @@ func cmdLogin(ctx context.Context, env *Env, args []string) error {
 	if err != nil {
 		return err
 	}
+	fresh := false
+	if len(args) > 0 && args[0] == "--new-secret" {
+		fresh, args = true, args[1:]
+	}
 	id, err := oneTarget(l, args)
 	if err != nil {
 		return err
@@ -249,7 +284,13 @@ func cmdLogin(ctx context.Context, env *Env, args []string) error {
 	kind := env.Kinds[l.cfg.Targets[id].Kind]
 	var secret string
 	if kind.Prompt != "" {
-		if secret, err = readSecret(env, fmt.Sprintf("%s for %s", kind.Prompt, id)); err != nil {
+		from := ""
+		if !fresh {
+			secret, from = keptSecret(l, id)
+		}
+		if secret != "" {
+			fmt.Fprintf(env.Stdout, "Using the app secret already stored for %s (--new-secret to enter another).\n", from)
+		} else if secret, err = readSecret(env, fmt.Sprintf("%s for %s", kind.Prompt, id)); err != nil {
 			return err
 		}
 	}

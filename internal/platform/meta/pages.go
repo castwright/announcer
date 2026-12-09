@@ -56,6 +56,15 @@ func (p *pageLogin) load() (pageStored, error) {
 	return s, err
 }
 
+// KeptSecret is the Meta app secret from the last sign-in.
+func (p *pageLogin) KeptSecret() string {
+	s, err := p.load()
+	if err != nil {
+		return ""
+	}
+	return s.AppSecret
+}
+
 func (p *pageLogin) gone(err error) error {
 	if signInGone(err) {
 		return fmt.Errorf("Facebook refused the stored Page token (%w): run `announcer login %s` again", err, p.deps.ID)
