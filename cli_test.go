@@ -222,7 +222,7 @@ type pasted struct {
 }
 
 func (p *pasted) LoginPasted(_ context.Context, secret string, show func(platform.DeviceCode), paste func() (string, error)) (platform.Health, error) {
-	show(platform.DeviceCode{URL: "https://example.com/dialog"})
+	show(platform.DeviceCode{URL: "https://example.com/dialog", Paste: true})
 	a, err := paste()
 	p.secret, p.address = secret, a
 	return platform.Health{OK: true, Detail: "posting as the Page Test"}, err

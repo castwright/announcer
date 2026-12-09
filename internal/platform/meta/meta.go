@@ -21,7 +21,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -37,8 +39,19 @@ import (
 // A target's api_version overrides it.
 const DefaultVersion = "v27.0"
 
+// BounceRedirect is the redirect URI announcer uses unless a target says
+// otherwise. Meta only redirects to https, and announcer doesn't serve
+// https, so this static page (docs/meta-callback.html, on GitHub Pages)
+// forwards the browser to http://127.0.0.1:<port>/callback/meta, where
+// `announcer login` is listening. The port rides in the state.
+const BounceRedirect = "https://castwright.github.io/announcer/meta-callback.html"
+
+// PasteRedirect is the fallback for a browser on another computer: nothing
+// loads there, and the person pastes that page's address back.
+const PasteRedirect = "https://localhost:7467/callback/meta"
+
 // DefaultRedirect is the redirect URI the Meta app has to list.
-const DefaultRedirect = "https://localhost:7467/callback/meta"
+const DefaultRedirect = BounceRedirect
 
 // graphMessage reads Meta's error shape:
 // {"error":{"message":"…","type":"OAuthException","code":190}}.
@@ -106,6 +119,73 @@ func codeFrom(pasted, state string) (string, error) {
 		return "", errors.New("there's no code in that address")
 	}
 	return code, nil
+}
+
+// authorize sends the person to Meta and returns the code it hands back,
+// with the redirect URI it used. With the bounce page as the redirect, it
+// listens on a loopback port named in the state and catches the code
+// itself; otherwise, or when it can't listen, the person pastes the address
+// the browser ended on. dialog builds the link from the redirect and state.
+func (b *base) authorize(ctx context.Context, dialog func(redirect, state string) string, show func(platform.DeviceCode), paste func() (string, error)) (code, redirect string, err error) {
+	redirect = b.redirect()
+	if redirect == BounceRedirect {
+		if ln, lerr := net.Listen("tcp", "127.0.0.1:0"); lerr == nil {
+			defer ln.Close()
+			state := fmt.Sprintf("%d.%s", ln.Addr().(*net.TCPAddr).Port, randomState())
+			show(platform.DeviceCode{URL: dialog(redirect, state)})
+			code, err = catch(ctx, ln, state)
+			return code, redirect, err
+		}
+	}
+	state := randomState()
+	show(platform.DeviceCode{URL: dialog(redirect, state), Paste: true})
+	pasted, err := paste()
+	if err != nil {
+		return "", redirect, err
+	}
+	code, err = codeFrom(pasted, state)
+	return code, redirect, err
+}
+
+// catch serves /callback/meta on ln until the sign-in with this state comes
+// back, or ctx ends. A request with any other state is turned away, and it
+// keeps waiting.
+func catch(ctx context.Context, ln net.Listener, state string) (string, error) {
+	type answer struct {
+		code string
+		err  error
+	}
+	got := make(chan answer, 1)
+	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/callback/meta" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.URL.Query().Get("state") != state {
+			http.Error(w, "This sign-in isn't the one announcer is waiting for.", http.StatusBadRequest)
+			return
+		}
+		code, err := codeFrom(r.URL.RawQuery, state)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		if err != nil {
+			fmt.Fprintf(w, "<p>Sign-in didn't finish: %s. You can close this tab.</p>", html.EscapeString(err.Error()))
+		} else {
+			io.WriteString(w, "<p>Signed in. You can close this tab and go back to announcer.</p>")
+		}
+		select {
+		case got <- answer{code, err}:
+		default:
+		}
+	})}
+	go srv.Serve(ln)
+	defer srv.Close()
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case a := <-got:
+		return a.code, a.err
+	}
 }
 
 // base is what the three adapters share: the keyring entry, the HTTP

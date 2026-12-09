@@ -54,7 +54,7 @@ type Target struct {
 	Page        string `toml:"page"`         // facebook, instagram: the Page's name or id, when you manage more than one
 	ImageURL    string `toml:"image_url"`    // instagram: the picture to post; {vars} work here
 	APIVersion  string `toml:"api_version"`  // Graph API version; defaults to the one announcer was built for
-	RedirectURI string `toml:"redirect_uri"` // must match the app's; defaults to https://localhost:7467/callback/meta
+	RedirectURI string `toml:"redirect_uri"` // must match the app's; defaults to announcer's bounce page
 
 	// bluesky
 	Handle string   `toml:"handle"` // e.g. iammrcupp.bsky.social
@@ -323,7 +323,8 @@ handle = "yourname.bsky.social"
 # channel = "someone"    # another channel you moderate; defaults to your own
 
 # Meta: one app at developers.facebook.com with the Threads, Instagram and
-# Pages use cases, and https://localhost:7467/callback/meta as its redirect.
+# Pages use cases, and https://castwright.github.io/announcer/meta-callback.html
+# as its redirect.
 
 # [targets.threads]
 # kind = "threads"

@@ -118,8 +118,12 @@ type Pasted interface {
 
 // DeviceCode is what a person needs to finish a browser login.
 type DeviceCode struct {
-	URL       string // open this
-	UserCode  string // and enter this; empty when there's nothing to type
+	URL      string // open this
+	UserCode string // and enter this; empty when there's nothing to type
+	// Paste: the browser ends on a page that doesn't load, and the person
+	// copies its address back (platform.Pasted). Otherwise the adapter
+	// catches the sign-in itself.
+	Paste     bool
 	ExpiresIn time.Duration
 }
 

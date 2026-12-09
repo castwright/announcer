@@ -53,7 +53,8 @@ covers all three:
    You're the only person using it, so it stays in development and needs no
    review.
 2. Threads: add `threads_basic` and `threads_content_publish`, add
-   `https://localhost:7467/callback/meta` as a redirect callback URL, and add
+   `https://castwright.github.io/announcer/meta-callback.html` as a redirect
+   callback URL, and add
    your Threads profile as a Threads tester. Accept the invite in Threads
    under Settings → Account → Website permissions.
 3. Pages and Instagram: add `pages_manage_posts`, then in **Facebook Login
@@ -62,10 +63,22 @@ covers all three:
    target's `config_id`.
 
 `announcer login threads` asks for the Threads app secret; `facebook` and
-`instagram` ask for the Meta app secret. Then it gives you a link. Meta only
-redirects to https, so after you allow it the browser lands on a
-`https://localhost:7467/…` page that doesn't load. That's expected: copy that
-page's address and paste it in. The code in it works once, for a few minutes.
+`instagram` ask for the Meta app secret. Then it gives you a link: open it on
+the same computer and allow it, and announcer takes it from there.
+
+Meta only redirects to https, and announcer only listens on plain http on
+your computer. So the redirect is a static page
+([docs/meta-callback.html](docs/meta-callback.html), on GitHub Pages) that
+forwards your browser to `http://127.0.0.1:<port>/callback/meta`, where
+`announcer login` is waiting. The port is the first part of the `state`, and
+the page won't send you anywhere but 127.0.0.1. The code passes through that
+page's address, so it's in GitHub's request logs. It works once, for a few
+minutes, and only with your app secret.
+
+Signing in from a browser on another computer? Set
+`redirect_uri = "https://localhost:7467/callback/meta"` on the target and add
+that to the app too. The browser then lands on a page that doesn't load; copy
+its address and paste it into announcer.
 
 A Threads sign-in lasts 60 days. announcer renews it on its own once it's a
 day old and when fewer than 45 days are left, so a send or an `announcer targets`

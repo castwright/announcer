@@ -186,22 +186,18 @@ func (t *Threads) Login(context.Context, string) (platform.Health, error) {
 	return platform.Health{}, browserOnly("Threads")
 }
 
-// LoginPasted sends the person to Threads, takes the address the browser
-// ends on, and trades its code for a 60-day token.
+// LoginPasted sends the person to Threads, takes the code that comes back
+// (caught, or pasted), and trades it for a 60-day token.
 func (t *Threads) LoginPasted(ctx context.Context, appSecret string, show func(platform.DeviceCode), paste func() (string, error)) (platform.Health, error) {
-	state := randomState()
-	show(platform.DeviceCode{URL: t.AuthURL + "?" + url.Values{
-		"client_id":     {t.deps.Target.ClientID},
-		"redirect_uri":  {t.redirect()},
-		"scope":         {ThreadsScopes},
-		"response_type": {"code"},
-		"state":         {state},
-	}.Encode()})
-	pasted, err := paste()
-	if err != nil {
-		return platform.Health{}, err
-	}
-	code, err := codeFrom(pasted, state)
+	code, redirect, err := t.authorize(ctx, func(redirect, state string) string {
+		return t.AuthURL + "?" + url.Values{
+			"client_id":     {t.deps.Target.ClientID},
+			"redirect_uri":  {redirect},
+			"scope":         {ThreadsScopes},
+			"response_type": {"code"},
+			"state":         {state},
+		}.Encode()
+	}, show, paste)
 	if err != nil {
 		return platform.Health{}, err
 	}
@@ -213,7 +209,7 @@ func (t *Threads) LoginPasted(ctx context.Context, appSecret string, show func(p
 		"client_id":     {t.deps.Target.ClientID},
 		"client_secret": {appSecret},
 		"grant_type":    {"authorization_code"},
-		"redirect_uri":  {t.redirect()},
+		"redirect_uri":  {redirect},
 		"code":          {code},
 	}, &short); err != nil {
 		return platform.Health{}, fmt.Errorf("trading the code for a token: %w", err)
