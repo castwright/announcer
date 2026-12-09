@@ -26,7 +26,7 @@ type Stream struct {
 }
 
 // Vars are the template variables the stream gives, only those it knows:
-// {title}, {game}, {stream_type} and {youtube_url}.
+// {title}, {game}, {stream_type}, {youtube_id} and {youtube_url}.
 func (s Stream) Vars() map[string]string {
 	v := map[string]string{}
 	set := func(k, val string) {
@@ -42,6 +42,7 @@ func (s Stream) Vars() map[string]string {
 		set("stream_type", s.StreamType)
 	}
 	if s.YouTubeID != "" {
+		set("youtube_id", s.YouTubeID)
 		set("youtube_url", "https://www.youtube.com/watch?v="+url.QueryEscape(s.YouTubeID))
 	}
 	return v

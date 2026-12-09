@@ -21,7 +21,9 @@ and it'll run as a Castwright plugin too, but it doesn't need Castwright.
 | Bluesky | A post with linked URLs, #tags, and a link card | ✅ |
 | Twitch | A chat announcement (or a plain chat line), in your channel or one you moderate | ✅ |
 | YouTube | A live-chat message while you're live (YouTube has no public API for community posts yet) | ✅ |
-| Threads, Facebook Pages, Instagram | A post (Instagram needs an image: your go-live card) | planned |
+| Threads | A text post, with the first link as its preview card | ✅ |
+| Facebook | A post on a Page you manage, as the Page (the API can't post to a personal profile) | ✅ |
+| Instagram | A picture with a caption, on a professional account linked to a Page | ✅ |
 
 X is out: its API now charges per post, $0.20 for one with a link. TikTok is
 out: unaudited apps can only post privately, and only video or photos.
@@ -41,6 +43,41 @@ announcer serve                    # or do all of that in a browser
 Twitch and YouTube sign in through the browser: `announcer login twitch` shows
 a code to enter at twitch.tv/activate, and `announcer login youtube` asks for
 your Google OAuth client's secret, then gives you a link to open.
+
+### Meta: Threads, Facebook and Instagram
+
+One app at [developers.facebook.com](https://developers.facebook.com/apps)
+covers all three:
+
+1. Create an app with the **Threads**, **Instagram** and **Pages** use cases.
+   You're the only person using it, so it stays in development and needs no
+   review.
+2. Threads: add `threads_basic` and `threads_content_publish`, add
+   `https://localhost:7467/callback/meta` as a redirect callback URL, and add
+   your Threads profile as a Threads tester. Accept the invite in Threads
+   under Settings → Account → Website permissions.
+3. Pages and Instagram: add `pages_manage_posts`, then in **Facebook Login
+   for Business** add the same redirect URI and make a configuration (user
+   access token, with the Page and Instagram permissions). Its ID is the
+   target's `config_id`.
+
+`announcer login threads` asks for the Threads app secret; `facebook` and
+`instagram` ask for the Meta app secret. Then it gives you a link. Meta only
+redirects to https, so after you allow it the browser lands on a
+`https://localhost:7467/…` page that doesn't load. That's expected: copy that
+page's address and paste it in. The code in it works once, for a few minutes.
+
+A Threads sign-in lasts 60 days. announcer renews it on its own once it's a
+day old and when fewer than 45 days are left, so a send or an `announcer targets`
+now and then keeps it alive. Facebook and Instagram keep a Page token, which
+doesn't run out. Changing your Facebook password or removing the app does
+kill it.
+
+Instagram won't post text alone. Set `image_url` on the target; it takes
+`{vars}` like a template does, so in Castwright
+`https://i.ytimg.com/vi/{youtube_id}/maxresdefault_live.jpg` posts the live
+thumbnail. Links in a caption aren't clickable, so give Instagram its own
+body that says "link in bio".
 
 ## The web UI
 
@@ -85,6 +122,7 @@ What the engine adds to your templates:
 | `{title}` | the stream title (Twitch's, else the YouTube broadcast's) |
 | `{game}` | the Twitch category |
 | `{stream_type}` | the active stream type's name |
+| `{youtube_id}` | that broadcast's video ID, for a thumbnail address |
 | `{youtube_url}` | the watch link for the broadcast this go-live uses |
 
 A template named for the stream type wins: with stream type `BENCH`, the
@@ -127,8 +165,22 @@ kind = "bluesky"
 handle = "yourname.bsky.social"
 langs = ["en"]
 
+[targets.threads]
+kind = "threads"
+client_id = "2219…"           # the Threads app ID
+
+[targets.instagram]
+kind = "instagram"
+client_id = "1817…"           # the Meta app ID
+config_id = "1903…"           # the Facebook Login for Business configuration
+page = "Your Page"            # the Page the Instagram account is linked to
+image_url = "https://i.ytimg.com/vi/{youtube_id}/maxresdefault_live.jpg"
+
 [templates.bench]
 body = "Live on the bench: {title} — {url}"
+
+[templates.bench.override.instagram]
+body = "Live on the bench: {title}. Link in bio."
 
 [templates.bench.override.discord-tns]
 body = "<@&123456789012345678> bench is live: {title} — {url}"

@@ -176,3 +176,30 @@ func TestBuildEditedBodyAndText(t *testing.T) {
 		t.Errorf("edited text still blocked: %+v", p.Drafts[0].Problems)
 	}
 }
+
+func TestBuildImage(t *testing.T) {
+	cfg, err := config.Parse(`
+[targets.ig]
+kind = "instagram"
+client_id = "x"
+config_id = "y"
+image_url = "https://i.ytimg.com/vi/{youtube_id}/maxresdefault_live.jpg"
+[templates.live]
+body = "Live now"
+`, []string{"instagram"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ads := map[string]platform.Adapter{"ig": &fake{max: 100}}
+	p, err := Build(cfg, ads, Request{Vars: map[string]string{"youtube_id": "abc"}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := p.Drafts[0]; d.Image != "https://i.ytimg.com/vi/abc/maxresdefault_live.jpg" || d.Blocked() {
+		t.Errorf("%+v", d)
+	}
+	p, _ = Build(cfg, ads, Request{}, time.Now())
+	if d := p.Drafts[0]; !d.Blocked() || !strings.Contains(d.Problems[0].Message, "image_url") {
+		t.Errorf("no youtube_id: %+v", d.Problems)
+	}
+}

@@ -97,6 +97,13 @@ func Build(cfg *config.Config, adapters map[string]platform.Adapter, req Request
 			Text: text, Mentions: mentions, Attempt: 1,
 		}
 		var missing *template.MissingError
+		if t.ImageURL != "" {
+			img, ierr := template.Render(t.ImageURL, these)
+			d.Image = img
+			if errors.As(ierr, &missing) {
+				d.Problems = append(d.Problems, platform.Problem{Level: "error", Code: "missing-var", Message: "image_url: " + missing.Error()})
+			}
+		}
 		if edited, ok := req.Texts[id]; ok {
 			d.Text = edited
 		} else if errors.As(rerr, &missing) {
