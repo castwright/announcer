@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/castwright/announcer/compare/v0.4.0...v0.5.0) (2026-12-09)
+
+
+### Features
+
+* **meta:** Threads, Facebook Page and Instagram targets ([6d6a780](https://github.com/castwright/announcer/commit/6d6a78076952c397dbe3e75f858c9bf0f9e3360e))
+* **meta:** Threads, Facebook Page and Instagram targets ([28697e1](https://github.com/castwright/announcer/commit/28697e1c974c32dca905b78a8dac1ce8fa929342))
+
 ## [0.4.0](https://github.com/castwright/announcer/compare/v0.3.0...v0.4.0) (2026-12-09)
 
 
