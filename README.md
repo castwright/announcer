@@ -19,8 +19,8 @@ and it'll run as a Castwright plugin too, but it doesn't need Castwright.
 |---|---|---|
 | Discord | A message through a channel webhook. Any number of servers and channels. | ✅ |
 | Bluesky | A post with linked URLs, #tags, and a link card | ✅ |
-| Twitch | A chat announcement | planned |
-| YouTube | A live-chat message (YouTube has no public API for community posts yet) | planned |
+| Twitch | A chat announcement (or a plain chat line), in your channel or one you moderate | ✅ |
+| YouTube | A live-chat message while you're live (YouTube has no public API for community posts yet) | ✅ |
 | Threads, Facebook Pages, Instagram | A post (Instagram needs an image: your go-live card) | planned |
 
 X is out: its API now charges per post, $0.20 for one with a link. TikTok is
@@ -35,7 +35,24 @@ announcer login bluesky            # paste an app password, not your account pas
 announcer targets                  # ✓ for each target that's ready
 announcer preview --var title="Fixing a 2019 MacBook"
 announcer send    --var title="Fixing a 2019 MacBook"
+announcer serve                    # or do all of that in a browser
 ```
+
+Twitch and YouTube sign in through the browser: `announcer login twitch` shows
+a code to enter at twitch.tv/activate, and `announcer login youtube` asks for
+your Google OAuth client's secret, then gives you a link to open.
+
+## The web UI
+
+`announcer serve` prints a link to a page on this computer. Pick a template,
+fill in the blanks, tick the targets, and preview: you get one card per
+platform with its count and any problems, and you can edit a single card to
+change just that platform's text. Send stays off until the preview matches what
+you're about to send. Results show which posts landed, with a retry button for
+the ones that didn't, and the last 20 sends are underneath.
+
+The page only listens on loopback. The printed link carries a one-run token
+that becomes a cookie, so other pages in your browser can't send through it.
 
 ## Config
 

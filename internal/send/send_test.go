@@ -149,3 +149,30 @@ func TestRetryableUnknownNeedsAsking(t *testing.T) {
 		t.Errorf("with unknown: %+v", got)
 	}
 }
+
+func TestBuildEditedBodyAndText(t *testing.T) {
+	cfg, ads, _, _ := setup(t)
+	p, err := Build(cfg, ads, Request{
+		Body:  "On air: {title}",
+		Vars:  map[string]string{"title": "G11"},
+		Texts: map[string]string{"b": strings.Repeat("x", 101)},
+	}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := p.Drafts[0], p.Drafts[1]
+	if a.Text != "On air: G11" || a.Mentions[0] != "roles" {
+		t.Errorf("an edited body replaces the override's body, keeps its mentions: %+v", a)
+	}
+	if !b.Blocked() || b.Problems[0].Code != "too-long" {
+		t.Errorf("an edited text is still measured: %+v", b.Problems)
+	}
+	if _, err := Build(cfg, ads, Request{To: []string{"a"}, Texts: map[string]string{"b": "x"}}, time.Now()); err == nil {
+		t.Error("text for a target outside the send should be refused")
+	}
+	// An edited text stands in for a body with a missing variable.
+	p, _ = Build(cfg, ads, Request{To: []string{"b"}, Texts: map[string]string{"b": "fine"}}, time.Now())
+	if p.Drafts[0].Blocked() {
+		t.Errorf("edited text still blocked: %+v", p.Drafts[0].Problems)
+	}
+}

@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>announcer</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f6f4; --panel: #fff; --text: #1d1d1b; --muted: #6b6b66; --line: #dedcd6;
+    --accent: #5b3fd1; --ok: #1f7a4a; --bad: #b3261e; --warn: #9a6200; --unknown: #6d4fb3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --panel: #1f1f1d; --text: #ecebe6; --muted: #9b9a93; --line: #34332f;
+      --accent: #a08cff; --ok: #5cc98f; --bad: #ff8a80; --warn: #f0b45a; --unknown: #b9a6ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 28px 0 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .sub { color: var(--muted); margin: 0 0 8px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  label { display: block; font-weight: 600; margin: 10px 0 4px; }
+  select, input[type=text], textarea { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; }
+  textarea { min-height: 70px; resize: vertical; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .vars { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; align-items: center; }
+  .vars span { font-family: ui-monospace, monospace; color: var(--muted); }
+  .targets label { display: inline-flex; gap: 6px; align-items: center; font-weight: 500; margin: 4px 14px 4px 0; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); display: inline-block; }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+  button { font: inherit; font-weight: 600; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 7px; padding: 8px 14px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+  .card.blocked { border-color: var(--bad); }
+  .card header { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+  .card header b { font-size: 15px; }
+  .count { font-variant-numeric: tabular-nums; color: var(--muted); }
+  .count.over { color: var(--bad); font-weight: 700; }
+  .problem { margin: 4px 0 0; font-size: 14px; }
+  .problem.error { color: var(--bad); } .problem.warn { color: var(--warn); } .problem.info { color: var(--muted); }
+  .edited { font-size: 13px; color: var(--warn); }
+  .result { display: grid; grid-template-columns: 22px 150px 1fr; gap: 6px; padding: 4px 0; align-items: baseline; }
+  .result .sent { color: var(--ok); } .result .failed { color: var(--bad); } .result .unknown { color: var(--unknown); } .result .skipped { color: var(--muted); }
+  .result a { color: var(--accent); word-break: break-all; }
+  .hist { border-top: 1px solid var(--line); padding: 10px 0; }
+  .hist:first-child { border-top: 0; }
+  .hist .meta { color: var(--muted); font-size: 13px; }
+  .hist .text { white-space: pre-wrap; margin: 4px 0; }
+  #msg { min-height: 22px; margin: 10px 0; }
+  #msg.error { color: var(--bad); } #msg.ok { color: var(--ok); }
+  .small { font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>announcer</h1>
+  <p class="sub">One go-live line, every platform. Nothing goes out until you press Send.</p>
+
+  <h2>Compose</h2>
+  <div class="panel">
+    <label for="template">Template</label>
+    <select id="template"></select>
+    <label for="body">Message</label>
+    <textarea id="body" spellcheck="true"></textarea>
+    <p class="small" id="overrideNote"></p>
+    <div id="varsBox"></div>
+    <label>Send to</label>
+    <div class="targets" id="targets"></div>
+    <div class="row" style="margin-top:12px">
+      <button id="previewBtn">Preview</button>
+      <span class="small">Edit any card below to change just that platform's text.</span>
+    </div>
+  </div>
+
+  <div id="previewBox" hidden>
+    <h2>Preview</h2>
+    <div id="cards"></div>
+    <div class="row">
+      <button class="primary" id="sendBtn" disabled>Send</button>
+      <span class="small" id="sendNote"></span>
+    </div>
+  </div>
+  <div id="msg"></div>
+
+  <div id="resultBox" hidden>
+    <h2>Result</h2>
+    <div class="panel" id="result"></div>
+  </div>
+
+  <h2>History</h2>
+  <div class="panel" id="history"><p class="small">Nothing sent yet.</p></div>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids) if (k != null) n.append(k);
+  return n;
+};
+
+async function api(path, body) {
+  const opts = { headers: { "X-Announcer": "1" } };
+  if (body !== undefined) {
+    opts.method = "POST";
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  return data;
+}
+
+function say(text, kind = "") { $("msg").textContent = text; $("msg").className = kind; }
+
+let state = null, health = {}, plan = null, edits = {}, planKey = "";
+const VAR_RE = /\{([a-z][a-z0-9_]*)\}/g;
+
+function currentTemplate() { return state.templates.find((t) => t.name === $("template").value); }
+
+function varNames() {
+  const names = new Set();
+  const bodies = [$("body").value, ...Object.values(currentTemplate()?.overrides || {})];
+  for (const b of bodies) for (const m of b.replaceAll("{{", "").replaceAll("}}", "").matchAll(VAR_RE)) names.add(m[1]);
+  names.delete("platform");
+  return [...names];
+}
+
+const varValues = {};
+function renderVars() {
+  const box = $("varsBox");
+  box.replaceChildren();
+  const names = varNames();
+  if (!names.length) return;
+  box.append(el("label", {}, "Fill in"));
+  const grid = el("div", { class: "vars" });
+  for (const n of names) {
+    const input = el("input", { type: "text", "data-var": n, placeholder: state.vars?.[n] ? `${state.vars[n]} (from config)` : "" });
+    input.value = varValues[n] ?? "";
+    input.addEventListener("input", () => { varValues[n] = input.value; stale(); });
+    grid.append(el("span", {}, `{${n}}`), input);
+  }
+  box.append(grid);
+}
+
+function renderTargets(keep) {
+  const tp = currentTemplate();
+  const box = $("targets");
+  const was = keep ? new Set([...box.querySelectorAll("input:checked")].map((c) => c.value)) : null;
+  box.replaceChildren();
+  for (const t of state.targets) {
+    const h = health[t.id];
+    const dot = el("span", { class: "dot" + (h ? (h.ok ? " ok" : " bad") : ""), title: h ? h.detail : "checking…" });
+    const cb = el("input", { type: "checkbox", value: t.id, checked: was ? was.has(t.id) : tp.targets.includes(t.id), disabled: t.disabled });
+    cb.addEventListener("change", stale);
+    box.append(el("label", { title: h ? h.detail : "" }, cb, dot, `${t.id}`, el("span", { class: "small" }, ` ${t.kind}`)));
+  }
+}
+
+function pickTemplate() {
+  const tp = currentTemplate();
+  $("body").value = tp.body;
+  const o = Object.keys(tp.overrides || {});
+  $("overrideNote").textContent = o.length ? `${o.join(", ")} use their own wording in this template, unless you edit the message here.` : "";
+  renderVars(); renderTargets(); stale();
+}
+
+function request() {
+  const tp = currentTemplate();
+  const vars = {};
+  for (const n of varNames()) if ((varValues[n] ?? "") !== "") vars[n] = varValues[n];
+  const req = { template: tp.name, vars, to: [...document.querySelectorAll("#targets input:checked")].map((c) => c.value) };
+  if ($("body").value !== tp.body) req.body = $("body").value;
+  if (Object.keys(edits).length) req.texts = { ...edits };
+  return req;
+}
+
+function stale() {
+  if (plan && JSON.stringify(request()) !== planKey) {
+    $("sendBtn").disabled = true;
+    $("sendNote").textContent = "Changed since the preview: preview again.";
+  }
+}
+
+async function preview() {
+  say("");
+  const tp = currentTemplate();
+  const req = request();
+  if (!req.to.length) { say("Pick at least one target.", "error"); return; }
+  // Edits for targets no longer picked would be refused.
+  if (req.texts) for (const id of Object.keys(req.texts)) if (!req.to.includes(id)) { delete edits[id]; delete req.texts[id]; }
+  if (req.texts && !Object.keys(req.texts).length) delete req.texts;
+  try {
+    plan = await api("/api/preview", req);
+  } catch (e) { say(e.message, "error"); return; }
+  planKey = JSON.stringify(req);
+  renderCards();
+}
+
+function renderCards() {
+  const box = $("cards");
+  box.replaceChildren();
+  let ready = 0;
+  for (const d of plan.drafts) {
+    const blocked = (d.problems || []).some((p) => p.level === "error");
+    if (!blocked) ready++;
+    const ta = el("textarea", {}, "");
+    ta.value = d.text;
+    ta.addEventListener("input", () => { edits[d.target] = ta.value; stale(); });
+    const card = el("div", { class: "card" + (blocked ? " blocked" : "") },
+      el("header", {}, el("b", {}, `${d.target}`), el("span", { class: "count" + (d.count > d.max ? " over" : "") }, `${d.count}/${d.max} ${d.unit}`)),
+      ta);
+    if (edits[d.target] !== undefined) {
+      card.append(el("div", { class: "edited" }, "Edited by hand. ",
+        el("button", { onclick: () => { delete edits[d.target]; preview(); } }, "Undo")));
+    }
+    for (const p of d.problems || []) card.append(el("p", { class: "problem " + p.level }, p.message));
+    box.append(card);
+  }
+  $("previewBox").hidden = false;
+  $("sendBtn").disabled = ready === 0;
+  $("sendNote").textContent = ready === plan.drafts.length ? `Sends to ${ready} target${ready === 1 ? "" : "s"}.` :
+    `Sends to ${ready} of ${plan.drafts.length}; the blocked ones are skipped.`;
+}
+
+async function doSend() {
+  if (!plan) return;
+  const expect = {};
+  for (const d of plan.drafts) expect[d.target] = d.text;
+  $("sendBtn").disabled = true;
+  say("Sending…");
+  try {
+    const it = await api("/api/send", { ...JSON.parse(planKey), expect });
+    say("");
+    showResult(it);
+    plan = null; edits = {};
+    $("previewBox").hidden = true;
+    loadHistory();
+  } catch (e) { say(e.message, "error"); $("sendBtn").disabled = false; }
+}
+
+const MARK = { sent: "✓", failed: "✗", unknown: "?", skipped: "–" };
+function resultRows(it) {
+  const box = el("div");
+  for (const d of it.drafts) {
+    const r = it.latest[d.target];
+    if (!r) continue;
+    let detail;
+    if (r.state === "sent") detail = r.url ? el("a", { href: r.url, target: "_blank", rel: "noopener noreferrer" }, r.url) : "sent";
+    else if (r.state === "unknown") detail = `No answer (${r.error}). It may have posted: check before retrying.`;
+    else detail = r.error || r.state;
+    box.append(el("div", { class: "result" }, el("span", { class: r.state }, MARK[r.state] || "·"), el("b", {}, d.target), el("span", {}, detail)));
+    if (r.note) box.append(el("div", { class: "result" }, el("span"), el("span"), el("span", { class: "small" }, r.note)));
+  }
+  return box;
+}
+
+function retryButtons(it) {
+  const failed = it.drafts.filter((d) => it.latest[d.target]?.state === "failed").map((d) => d.target);
+  const unknown = it.drafts.filter((d) => it.latest[d.target]?.state === "unknown").map((d) => d.target);
+  const row = el("div", { class: "row", style: "margin-top:6px" });
+  if (failed.length) row.append(el("button", { onclick: () => retry(it.id, failed, false) }, `Retry ${failed.join(", ")}`));
+  for (const t of unknown) row.append(el("button", {
+    onclick: () => { if (confirm(`${t} may already have posted. Check it first. Send again anyway?`)) retry(it.id, [t], true); },
+  }, `Send ${t} again (unknown)`));
+  return row.childNodes.length ? row : null;
+}
+
+function showResult(it) {
+  $("resultBox").hidden = false;
+  $("result").replaceChildren(el("div", { class: "small" }, `Send ${it.id}`), resultRows(it), retryButtons(it));
+}
+
+async function retry(id, targets, unknown) {
+  say("Retrying…");
+  try { const it = await api("/api/retry", { id, targets, unknown }); say(""); showResult(it); loadHistory(); }
+  catch (e) { say(e.message, "error"); }
+}
+
+async function loadHistory() {
+  let items;
+  try { items = await api("/api/history"); } catch (e) { return; }
+  const box = $("history");
+  if (!items.length) return;
+  box.replaceChildren();
+  for (const it of items) {
+    const when = new Date(it.at).toLocaleString();
+    const first = it.drafts[0]?.text || "";
+    box.append(el("div", { class: "hist" },
+      el("div", { class: "meta" }, `${when} · ${it.template} · ${it.id}`),
+      el("div", { class: "text" }, first),
+      resultRows(it), retryButtons(it)));
+  }
+}
+
+async function start() {
+  try { state = await api("/api/state"); } catch (e) { say(e.message, "error"); return; }
+  for (const t of state.templates) $("template").append(el("option", { value: t.name, selected: t.name === state.default }, t.name));
+  $("template").addEventListener("change", () => { edits = {}; pickTemplate(); });
+  $("body").addEventListener("input", () => { renderVars(); stale(); });
+  $("previewBtn").addEventListener("click", preview);
+  $("sendBtn").addEventListener("click", doSend);
+  pickTemplate();
+  loadHistory();
+  api("/api/health").then((h) => { health = h; renderTargets(true); stale(); }).catch(() => {});
+}
+start();
+</script>
+</body>
+</html>
