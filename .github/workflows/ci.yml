@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "Not gofmt'd:"; echo "$unformatted"; exit 1
+          fi
+      - name: go.mod is tidy
+        run: |
+          go mod tidy
+          if [ -n "$(git status --porcelain)" ]; then
+            git diff; echo "Run go mod tidy and commit the result."; exit 1
+          fi
+      - run: go vet ./...
+      - run: go test -race ./...
+      # Known vulnerabilities in the code announcer calls, its own and the Go
+      # standard library's. A new advisory fails here until Go is updated.
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+  # The same tests on the other systems and CPUs the binary ships for: the
+  # keyring, file modes and paths differ by system. Tests never touch the
+  # real keyring (go-keyring's mock, or an in-memory store).
+  go-other-os:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04-arm, windows-11-arm]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        goos: [linux, windows, darwin]
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go build -trimpath -o /dev/null .
+        env:
+          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+
+  # release.yml's signing step, run against a throwaway self-signed
+  # "Developer ID Application" identity trusted on this runner only. It proves
+  # the keychain, codesign and checks before a release relies on them.
+  # Notarization needs Apple and the real secrets, so it isn't covered.
+  sign-dry-run:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build
+        env:
+          CGO_ENABLED: "0"
+        run: go build -trimpath -ldflags "-s -w" -o "$RUNNER_TEMP/announcer" .
+      - name: Throwaway identity
+        run: |
+          d="$RUNNER_TEMP/id"; mkdir -p "$d"; cd "$d"
+          cat > id.cnf <<'CNF'
+          [req]
+          distinguished_name = dn
+          prompt = no
+          x509_extensions = ext
+          [dn]
+          CN = Developer ID Application: announcer CI (TEST000000)
+          [ext]
+          basicConstraints = critical, CA:false
+          keyUsage = critical, digitalSignature
+          extendedKeyUsage = critical, codeSigning
+          CNF
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -config id.cnf -keyout key.pem -out cert.pem
+          pass="$(uuidgen)"
+          openssl pkcs12 -export -inkey key.pem -in cert.pem -passout "pass:$pass" \
+            -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 -out id.p12
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain cert.pem
+          {
+            echo "MACOS_CERT_P12=$(base64 -i id.p12 | tr -d '\n')"
+            echo "MACOS_CERT_PASSWORD=$pass"
+          } >> "$GITHUB_ENV"
+      - name: Sign (release.yml's script)
+        run: .github/scripts/macos-sign.sh "$RUNNER_TEMP/announcer"
+      - name: The signed binary runs
+        run: |
+          test "$("$RUNNER_TEMP/announcer" --version)" = dev
+          codesign -dv "$RUNNER_TEMP/announcer" 2>&1 | grep -E 'Authority|Timestamp|flags'
