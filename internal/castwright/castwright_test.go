@@ -58,7 +58,7 @@ func TestStream(t *testing.T) {
 		t.Errorf("stream = %+v", s)
 	}
 	v := s.Vars()
-	if v["title"] != "Fixing a G11" || v["stream_type"] != "Bench" || v["youtube_url"] != "https://www.youtube.com/watch?v=xyz" {
+	if v["title"] != "Fixing a G11" || v["stream_type"] != "Bench" || v["youtube_url"] != "https://www.youtube.com/watch?v=xyz" || v["youtube_id"] != "xyz" {
 		t.Errorf("vars = %v", v)
 	}
 

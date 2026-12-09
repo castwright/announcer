@@ -16,6 +16,7 @@ import (
 	"github.com/castwright/announcer/internal/platform"
 	"github.com/castwright/announcer/internal/platform/bluesky"
 	"github.com/castwright/announcer/internal/platform/discord"
+	"github.com/castwright/announcer/internal/platform/meta"
 	"github.com/castwright/announcer/internal/platform/twitch"
 	"github.com/castwright/announcer/internal/platform/youtube"
 	"github.com/castwright/announcer/internal/secrets"
@@ -30,6 +31,10 @@ var kinds = map[string]platform.Kind{
 	bluesky.Kind.Name: bluesky.Kind,
 	twitch.Kind.Name:  twitch.Kind,
 	youtube.Kind.Name: youtube.Kind,
+
+	meta.ThreadsKind.Name:   meta.ThreadsKind,
+	meta.FacebookKind.Name:  meta.FacebookKind,
+	meta.InstagramKind.Name: meta.InstagramKind,
 }
 
 func main() {

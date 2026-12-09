@@ -214,3 +214,33 @@ func TestCLIUsage(t *testing.T) {
 		t.Errorf("version: %q", out)
 	}
 }
+
+// pasted is an adapter that signs in by a pasted address, like Meta's.
+type pasted struct {
+	platform.Adapter
+	secret, address string
+}
+
+func (p *pasted) LoginPasted(_ context.Context, secret string, show func(platform.DeviceCode), paste func() (string, error)) (platform.Health, error) {
+	show(platform.DeviceCode{URL: "https://example.com/dialog"})
+	a, err := paste()
+	p.secret, p.address = secret, a
+	return platform.Health{OK: true, Detail: "posting as the Page Test"}, err
+}
+
+func TestCLILoginPasted(t *testing.T) {
+	h := newHarness(t)
+	os.WriteFile(filepath.Join(h.dir, "config.toml"), []byte("[targets.fb]\nkind = \"pasted\"\n[templates.a]\nbody = \"x\"\n"), 0o600)
+	env, out, _ := h.env("app-secret\nhttps://localhost:7467/callback/meta?code=c&state=s\n")
+	p := &pasted{}
+	env.Kinds = map[string]platform.Kind{"pasted": {Name: "pasted", Prompt: "The Meta app secret", New: func(platform.Deps) platform.Adapter { return p }}}
+	if code := run(context.Background(), []string{"login", "fb"}, env); code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	if p.secret != "app-secret" || !strings.Contains(p.address, "code=c") {
+		t.Errorf("got %q %q", p.secret, p.address)
+	}
+	if !strings.Contains(out.String(), "https://example.com/dialog") || !strings.Contains(out.String(), "doesn't load") {
+		t.Errorf("output %s", out)
+	}
+}

@@ -36,6 +36,10 @@ type Draft struct {
 	Max      int       `json:"max"`
 	Unit     string    `json:"unit"`
 	Mentions []string  `json:"mentions,omitempty"`
+	// Image is the address of a picture to post with the text, for
+	// platforms that want one (Instagram). Rendered from the target's
+	// image_url.
+	Image    string    `json:"image,omitempty"`
 	Problems []Problem `json:"problems,omitempty"`
 	// Attempt is 1 for the first send, 2 for the first retry, and so on.
 	Attempt int `json:"attempt"`
@@ -103,6 +107,13 @@ type Adapter interface {
 // LoginInteractive returns once they have, or ctx ends.
 type Interactive interface {
 	LoginInteractive(ctx context.Context, secret string, show func(DeviceCode)) (Health, error)
+}
+
+// Pasted is an adapter whose browser login ends on a page that doesn't
+// load: Meta only redirects to https, and nothing listens there. The person
+// copies that page's address and paste returns it.
+type Pasted interface {
+	LoginPasted(ctx context.Context, secret string, show func(DeviceCode), paste func() (string, error)) (Health, error)
 }
 
 // DeviceCode is what a person needs to finish a browser login.

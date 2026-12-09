@@ -253,6 +253,22 @@ func cmdLogin(ctx context.Context, env *Env, args []string) error {
 			return err
 		}
 	}
+	if pa, ok := l.adapters[id].(platform.Pasted); ok {
+		cctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+		defer cancel()
+		h, err := pa.LoginPasted(cctx, secret, func(dc platform.DeviceCode) {
+			fmt.Fprintf(env.Stdout, "Open this in a browser and sign in:\n\n  %s\n\n"+
+				"After you allow it, the browser lands on a localhost page that doesn't load.\n"+
+				"That's expected. Copy that page's address and paste it here.\n", dc.URL)
+		}, func() (string, error) {
+			return readSecret(env, "The address the browser ended on")
+		})
+		if err != nil {
+			return fmt.Errorf("%s: %w (nothing stored)", id, err)
+		}
+		fmt.Fprintf(env.Stdout, "✓ %s: %s. Stored in the keyring.\n", id, h.Detail)
+		return nil
+	}
 	if ia, ok := l.adapters[id].(platform.Interactive); ok {
 		cctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 		defer cancel()

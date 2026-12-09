@@ -49,6 +49,13 @@ type Target struct {
 	Color    string `toml:"color"`     // announcement colour: primary, blue, green, orange, purple
 	Message  string `toml:"message"`   // "announcement" (default) or "chat"
 
+	// threads, facebook, instagram (Meta)
+	ConfigID    string `toml:"config_id"`    // facebook, instagram: the Facebook Login for Business configuration
+	Page        string `toml:"page"`         // facebook, instagram: the Page's name or id, when you manage more than one
+	ImageURL    string `toml:"image_url"`    // instagram: the picture to post; {vars} work here
+	APIVersion  string `toml:"api_version"`  // Graph API version; defaults to the one announcer was built for
+	RedirectURI string `toml:"redirect_uri"` // must match the app's; defaults to https://localhost:7467/callback/meta
+
 	// bluesky
 	Handle string   `toml:"handle"` // e.g. iammrcupp.bsky.social
 	PDS    string   `toml:"pds"`    // defaults to https://bsky.social
@@ -148,6 +155,19 @@ func (c *Config) check(kinds []string) error {
 		}
 		if t.Kind == "youtube" && t.ClientID == "" {
 			return fmt.Errorf("targets.%s: a youtube target needs client_id (a Google OAuth client of type Desktop app)", id)
+		}
+		switch t.Kind {
+		case "threads":
+			if t.ClientID == "" {
+				return fmt.Errorf("targets.%s: a threads target needs client_id (the Threads app ID, under App settings → Basic)", id)
+			}
+		case "facebook", "instagram":
+			if t.ClientID == "" || t.ConfigID == "" {
+				return fmt.Errorf("targets.%s: a %s target needs client_id (the Meta app ID) and config_id (a Facebook Login for Business configuration)", id, t.Kind)
+			}
+		}
+		if t.Kind == "instagram" && t.ImageURL == "" {
+			return fmt.Errorf("targets.%s: an instagram target needs image_url: Instagram won't post text without a picture", id)
 		}
 		if t.Kind == "twitch" {
 			if t.ClientID == "" {
@@ -301,6 +321,26 @@ handle = "yourname.bsky.social"
 # color = "purple"       # announcement colour: primary, blue, green, orange, purple
 # message = "chat"       # a plain chat line instead of an announcement
 # channel = "someone"    # another channel you moderate; defaults to your own
+
+# Meta: one app at developers.facebook.com with the Threads, Instagram and
+# Pages use cases, and https://localhost:7467/callback/meta as its redirect.
+
+# [targets.threads]
+# kind = "threads"
+# client_id = "..."      # the Threads app ID (App settings → Basic)
+
+# [targets.facebook]      # a Page you manage; the API can't post to a profile
+# kind = "facebook"
+# client_id = "..."      # the Meta app ID
+# config_id = "..."      # Facebook Login for Business → Configurations
+# page = "Your Page"     # which Page, if you manage more than one
+
+# [targets.instagram]     # a professional account linked to a Page
+# kind = "instagram"
+# client_id = "..."
+# config_id = "..."
+# page = "Your Page"     # the Page the Instagram account is linked to
+# image_url = "https://i.ytimg.com/vi/{youtube_id}/maxresdefault_live.jpg"
 
 [templates.live]
 body = "Live now: {title} — {url}"
