@@ -84,6 +84,15 @@ type stored struct {
 	Channel      string    `json:"channel"`
 }
 
+// KeptSecret is the OAuth client's secret from the last sign-in.
+func (a *Adapter) KeptSecret() string {
+	s, err := a.load()
+	if err != nil {
+		return ""
+	}
+	return s.ClientSecret
+}
+
 func (a *Adapter) load() (stored, error) {
 	raw, err := a.deps.Secrets.Get(a.deps.ID)
 	if errors.Is(err, secrets.ErrNotFound) {

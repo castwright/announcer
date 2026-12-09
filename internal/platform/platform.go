@@ -109,6 +109,13 @@ type Interactive interface {
 	LoginInteractive(ctx context.Context, secret string, show func(DeviceCode)) (Health, error)
 }
 
+// SecretKeeper is an adapter that keeps the app secret Kind.Prompt asked
+// for alongside its sign-in. login reuses it, from this target or another
+// with the same client_id, instead of asking again.
+type SecretKeeper interface {
+	KeptSecret() string // "" when there's none
+}
+
 // Pasted is an adapter whose browser login ends on a page that doesn't
 // load: Meta only redirects to https, and nothing listens there. The person
 // copies that page's address and paste returns it.
