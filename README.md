@@ -1,0 +1,133 @@
+# announcer
+
+[![License: MIT](https://img.shields.io/github/license/castwright/announcer)](LICENSE)
+[![Language: Go](https://img.shields.io/badge/language-Go-00ADD8?logo=go&logoColor=white)](https://go.dev/)
+
+Going live means posting "I'm live" in half a dozen places by hand, and by the
+third one chat is already asking where the link is. announcer sends one message
+to all of them at once, shows you each platform's version before it goes out,
+and tells you exactly which posts landed — with a retry for the ones that
+didn't.
+
+It's one small executable that runs on your own machine. Secrets live in your
+OS keyring, never in a file. Part of [Castwright](https://github.com/castwright),
+and it'll run as a Castwright plugin too, but it doesn't need Castwright.
+
+## Platforms
+
+| Platform | What it posts | Status |
+|---|---|---|
+| Discord | A message through a channel webhook. Any number of servers and channels. | ✅ |
+| Bluesky | A post with linked URLs, #tags, and a link card | ✅ |
+| Twitch | A chat announcement | planned |
+| YouTube | A live-chat message (YouTube has no public API for community posts yet) | planned |
+| Threads, Facebook Pages, Instagram | A post (Instagram needs an image: your go-live card) | planned |
+
+X is out: its API now charges per post, $0.20 for one with a link. TikTok is
+out: unaudited apps can only post privately, and only video or photos.
+
+## Quick start
+
+```bash
+announcer init                     # writes an example config.toml and says where
+announcer login discord            # paste the channel's webhook URL
+announcer login bluesky            # paste an app password, not your account password
+announcer targets                  # ✓ for each target that's ready
+announcer preview --var title="Fixing a 2019 MacBook"
+announcer send    --var title="Fixing a 2019 MacBook"
+```
+
+## Config
+
+`config.toml` lives in your OS's config folder (`~/Library/Application
+Support/announcer` on macOS, `~/.config/announcer` on Linux,
+`%APPDATA%\announcer` on Windows), or wherever `ANNOUNCER_CONFIG_DIR` points.
+
+```toml
+default = "bench"
+
+[vars]
+url = "https://twitch.tv/yourname"
+
+[targets.discord-tns]
+kind = "discord"
+mentions = ["roles"]          # let <@&role-id> in a message ping that role
+
+[targets.discord-friends]
+kind = "discord"
+
+[targets.bluesky]
+kind = "bluesky"
+handle = "yourname.bsky.social"
+langs = ["en"]
+
+[templates.bench]
+body = "Live on the bench: {title} — {url}"
+
+[templates.bench.override.discord-tns]
+body = "<@&123456789012345678> bench is live: {title} — {url}"
+
+[templates.dj]
+body = "DJ set, now: {url}"
+targets = ["discord-friends", "bluesky"]
+```
+
+- A **target** is one account on one platform. Two Discord channels are two
+  targets.
+- `{name}` in a template is a variable: from `[vars]`, from `--var name=value`,
+  or `{platform}` (the target's kind). `{{` and `}}` are literal braces.
+- A variable with no value blocks the send for that target. You'll never post
+  "Live now: " with a hole in it.
+- Each target can override the body. That's how Instagram gets "link in bio"
+  and Discord gets a role ping.
+- Pings are opt-in. A Discord target pings nobody unless its `mentions` (or
+  the override's) say so.
+
+## Sending, and when it doesn't all land
+
+`announcer send` prints each target's text with its length against that
+platform's limit, asks before sending, then reports each target:
+
+```text
+✓ discord-tns          https://discord.com/channels/…
+✗ bluesky              HTTP 502: UpstreamFailure
+? discord-friends      no answer (context deadline exceeded). It may have posted: check before retrying with --unknown
+
+Send 20261208T183012Z-3f9a. Not sent: bluesky, discord-friends. `announcer retry 20261208T183012Z-3f9a` tries again.
+```
+
+- **✓ sent**, **✗ failed** (the platform said no, so retrying is safe), **?
+  unknown** (the request went out and no answer came back, so it may have
+  posted), **- skipped** (blocked in the preview).
+- `announcer retry` resends only the failed ones. `--unknown` adds the
+  unknown ones once you've checked. Bluesky checks for you: a retried post that
+  already landed isn't posted twice.
+- Over a platform's limit blocks that target. Nothing is ever cut short.
+- Exit code 0 means everything went out, 2 means some didn't, and 1 means
+  nothing did. Every send is in `history.jsonl` beside the config, without
+  secrets.
+
+`--yes` skips the question, for scripts. Without a terminal, announcer won't
+send unless you pass it.
+
+## Secrets
+
+`announcer login <target>` asks for the secret with typing hidden, checks it
+with the platform, and stores it in the OS keyring: Keychain, Secret Service or
+Credential Manager. It's under the service `announcer`, one entry per target.
+Nothing secret goes in `config.toml`, `history.jsonl` or the output.
+`ANNOUNCER_KEYRING_SERVICE` moves everything to another service, which is handy
+for testing.
+
+## Building
+
+```bash
+go build .
+go test -race ./...
+```
+
+Go 1.27, no cgo. Tests never touch a real platform or your real keyring.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

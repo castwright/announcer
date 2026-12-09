@@ -1,0 +1,213 @@
+name: release
+
+# Builds every target when release-please publishes a release, and attaches
+# the archives plus SHA256SUMS to it. release-please publishes with
+# RELEASE_PLEASE_PAT, which is what lets this workflow fire (a release made
+# with the default token triggers nothing). workflow_dispatch rebuilds an
+# existing release by tag; with upload off it only builds, which is how a
+# change to this file is tried before it merges.
+#
+# macOS builds are signed with a Developer ID and notarized when the Apple
+# secrets are set:
+#   MACOS_CERT_P12       the Developer ID Application .p12, base64-encoded
+#   MACOS_CERT_PASSWORD  its export password
+#   APPLE_API_KEY        the App Store Connect .p8, base64-encoded
+#   APPLE_API_KEY_ID     that key's ID
+#   APPLE_API_ISSUER     its issuer ID
+# (`base64 -i file | gh secret set NAME` sets the encoded ones.) With none of
+# them a 0.x tag ships unsigned and says so, and v1.0.0 and later refuse to.
+# Some but not all of them is a mistake, and fails either way.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build, e.g. v0.1.0
+        required: true
+      upload:
+        description: Attach the archives to the release (off = build only)
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        goos: [linux, windows]
+        goarch: [amd64, arm64]
+    steps:
+      - name: Check tag
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "Not a release tag: $TAG"; exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true  # the newest patch, not whatever the runner has cached
+      - name: Build and archive
+        env:
+          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          ver="${TAG#v}"
+          name="announcer_${ver}_${GOOS}_${GOARCH}"
+          bin=announcer
+          [ "$GOOS" = windows ] && bin=announcer.exe
+          mkdir -p "dist/$name"
+          go build -trimpath -ldflags "-s -w -X main.version=${ver}" -o "dist/$name/$bin" .
+          cp LICENSE README.md "dist/$name/"
+          cd dist
+          if [ "$GOOS" = windows ]; then
+            zip -qr "$name.zip" "$name"
+          else
+            tar -czf "$name.tar.gz" "$name"
+          fi
+          rm -rf "$name"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*
+          if-no-files-found: error
+
+  # macOS on a Mac, so signing and notarizing use Apple's own codesign and
+  # notarytool.
+  build-macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        goarch: [amd64, arm64]
+    env:
+      # whether each secret is set, never its value
+      SET_CERT_P12: ${{ secrets.MACOS_CERT_P12 != '' }}
+      SET_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD != '' }}
+      SET_API_KEY: ${{ secrets.APPLE_API_KEY != '' }}
+      SET_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID != '' }}
+      SET_API_ISSUER: ${{ secrets.APPLE_API_ISSUER != '' }}
+    steps:
+      - name: Check tag
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "Not a release tag: $TAG"; exit 1
+          fi
+      - name: Signed or not
+        run: |
+          major="${TAG#v}"; major="${major%%.*}"
+          missing=""
+          for v in SET_CERT_P12 SET_CERT_PASSWORD SET_API_KEY SET_API_KEY_ID SET_API_ISSUER; do
+            [ "${!v}" = true ] || missing="$missing ${v#SET_}"
+          done
+          if [ -z "$missing" ]; then
+            echo "SIGN=true" >> "$GITHUB_ENV"
+          elif [ "$missing" != " CERT_P12 CERT_PASSWORD API_KEY API_KEY_ID API_ISSUER" ]; then
+            echo "::error::Some of the Apple signing secrets are set but not all. Missing:$missing"
+            exit 1
+          elif [ "$major" -ge 1 ]; then
+            echo "::error::$TAG is 1.0 or later and the Apple signing secrets aren't set. Not shipping macOS unsigned."
+            exit 1
+          else
+            echo "SIGN=false" >> "$GITHUB_ENV"
+            echo "::warning::The Apple signing secrets aren't set: the macOS $GOARCH build of $TAG is unsigned."
+            echo "macOS $GOARCH: **unsigned** — the Apple signing secrets aren't set." >> "$GITHUB_STEP_SUMMARY"
+          fi
+        env:
+          GOARCH: ${{ matrix.goarch }}
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true  # the newest patch, not whatever the runner has cached
+      - name: Build
+        env:
+          CGO_ENABLED: "0"
+          GOOS: darwin
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          ver="${TAG#v}"
+          name="announcer_${ver}_darwin_${GOARCH}"
+          mkdir -p "dist/$name"
+          go build -trimpath -ldflags "-s -w -X main.version=${ver}" -o "dist/$name/announcer" .
+          cp LICENSE README.md "dist/$name/"
+          echo "NAME=$name" >> "$GITHUB_ENV"
+      - name: Sign
+        if: env.SIGN == 'true'
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: .github/scripts/macos-sign.sh "dist/$NAME/announcer"
+      - name: Notarize
+        if: env.SIGN == 'true'
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          key="$RUNNER_TEMP/AuthKey.p8"
+          printf '%s' "$APPLE_API_KEY" | base64 --decode > "$key"
+          # a bare binary can't be stapled; Gatekeeper looks the ticket up
+          # online the first time it runs
+          ditto -c -k --keepParent "dist/$NAME/announcer" "$RUNNER_TEMP/notarize.zip"
+          # notarytool exits non-zero on a rejected submission; carry on so
+          # the reason gets printed, and let the status decide
+          out="$(xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --key "$key" --key-id "$APPLE_API_KEY_ID" \
+                   --issuer "$APPLE_API_ISSUER" --wait --timeout 30m --output-format json)" || true
+          echo "$out"
+          id="$(printf '%s' "$out" | plutil -extract id raw - 2>/dev/null)" || id=""
+          status="$(printf '%s' "$out" | plutil -extract status raw - 2>/dev/null)" || status=""
+          if [ -n "$id" ]; then
+            xcrun notarytool log "$id" --key "$key" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" || true
+          fi
+          if [ "$status" != Accepted ]; then
+            echo "::error::Notarization: ${status:-no answer from notarytool}"; exit 1
+          fi
+          echo "macOS $GOARCH: signed and notarized (submission $id)." >> "$GITHUB_STEP_SUMMARY"
+      - name: Clean up signing
+        if: always() && env.SIGN == 'true'
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/notarize.zip"
+      - name: Archive
+        run: |
+          cd dist
+          tar -czf "$NAME.tar.gz" "$NAME"
+          rm -rf "$NAME"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: darwin-${{ matrix.goarch }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: [build, build-macos]
+    if: github.event_name == 'release' || inputs.upload
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum announcer_* > SHA256SUMS && cat SHA256SUMS
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
