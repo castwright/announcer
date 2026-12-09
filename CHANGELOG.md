@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/castwright/announcer/compare/v0.3.0...v0.4.0) (2026-12-09)
+
+
+### Features
+
+* **castwright:** plugin mode with the Announce dock and announce.* actions ([8c8e6a1](https://github.com/castwright/announcer/commit/8c8e6a17a4a19b6b72997a85706afeeb46caf5c8))
+* **castwright:** plugin mode with the Announce dock and announce.* actions ([f9a7a25](https://github.com/castwright/announcer/commit/f9a7a2573e72a43242bca06e328e0587f13b510c))
+
+
+### Bug Fixes
+
+* **castwright:** finish sends going out before exiting ([4832972](https://github.com/castwright/announcer/commit/483297251c4e0a08167978358ceeefb6edf12fed))
+
 ## [0.3.0](https://github.com/castwright/announcer/compare/v0.2.0...v0.3.0) (2026-12-09)
 
 
