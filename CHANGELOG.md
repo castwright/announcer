@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.0](https://github.com/castwright/announcer/compare/v0.5.1...v0.6.0) (2026-12-09)
+
+
+### Features
+
+* **login:** reuse an app secret announcer already holds instead of asking again ([22865f1](https://github.com/castwright/announcer/commit/22865f1c1834e0efa68c7c60fb520a402b817f0f))
+* **login:** reuse an app secret announcer already holds instead of asking again ([b2fda8d](https://github.com/castwright/announcer/commit/b2fda8d885bb2580b00c48a87cf676eb03d8eef0))
+* **meta:** catch the sign-in through a bounce page instead of a pasted address ([42c31f3](https://github.com/castwright/announcer/commit/42c31f316d6bcbaf6a9a148f77680c879d882e46))
+* **meta:** catch the sign-in through a bounce page instead of a pasted address ([c473809](https://github.com/castwright/announcer/commit/c47380900d737baabd0460b5807916e38bf8c496))
+
 ## [0.5.1](https://github.com/castwright/announcer/compare/v0.5.0...v0.5.1) (2026-12-09)
 
 
