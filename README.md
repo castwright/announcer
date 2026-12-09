@@ -28,6 +28,24 @@ and it'll run as a Castwright plugin too, but it doesn't need Castwright.
 X is out: its API now charges per post, $0.20 for one with a link. TikTok is
 out: unaudited apps can only post privately, and only video or photos.
 
+## Install
+
+Grab the archive for your machine from
+[Releases](https://github.com/castwright/announcer/releases), unpack it, and put
+`announcer` somewhere on your `PATH`.
+
+| System | Archive |
+|---|---|
+| Linux (x64 / ARM) | `announcer_<version>_linux_amd64.tar.gz` / `_linux_arm64.tar.gz` |
+| Windows (x64 / ARM) | `announcer_<version>_windows_amd64.zip` / `_windows_arm64.zip` |
+| macOS (Intel / Apple silicon) | `announcer_<version>_darwin_amd64.tar.gz` / `_darwin_arm64.tar.gz` |
+
+macOS builds are signed with a Developer ID and notarized, so they run without a
+Gatekeeper prompt. `SHA256SUMS` on each release lists every archive's checksum:
+`sha256sum -c SHA256SUMS --ignore-missing` (on macOS,
+`shasum -a 256 -c SHA256SUMS --ignore-missing`). The archive also carries the
+`castwright-plugin.toml` for [running it under Castwright](#with-castwright).
+
 ## Quick start
 
 ```bash
