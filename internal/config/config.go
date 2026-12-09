@@ -43,8 +43,8 @@ type Target struct {
 	AvatarURL string   `toml:"avatar_url"` // overrides the webhook's avatar
 	ThreadID  string   `toml:"thread_id"`  // post into a thread or forum post
 
-	// twitch
-	ClientID string `toml:"client_id"` // the Twitch app's client ID (a public client; not a secret)
+	// twitch, youtube
+	ClientID string `toml:"client_id"` // the Twitch app's, or the Google OAuth client's (Desktop app)
 	Channel  string `toml:"channel"`   // whose chat; defaults to the signed-in account
 	Color    string `toml:"color"`     // announcement colour: primary, blue, green, orange, purple
 	Message  string `toml:"message"`   // "announcement" (default) or "chat"
@@ -145,6 +145,9 @@ func (c *Config) check(kinds []string) error {
 		}
 		if t.Kind == "bluesky" && t.Handle == "" {
 			return fmt.Errorf("targets.%s: a bluesky target needs handle", id)
+		}
+		if t.Kind == "youtube" && t.ClientID == "" {
+			return fmt.Errorf("targets.%s: a youtube target needs client_id (a Google OAuth client of type Desktop app)", id)
 		}
 		if t.Kind == "twitch" {
 			if t.ClientID == "" {
@@ -287,6 +290,10 @@ kind = "discord"
 [targets.bluesky]
 kind = "bluesky"
 handle = "yourname.bsky.social"
+
+# [targets.youtube]       # your live chat, while a broadcast is live
+# kind = "youtube"
+# client_id = "....apps.googleusercontent.com"   # a Google OAuth client, type Desktop app
 
 # [targets.twitch]
 # kind = "twitch"

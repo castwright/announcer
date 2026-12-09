@@ -135,7 +135,7 @@ func setup(t *testing.T, target config.Target) (*Adapter, *fakeTwitch, *secrets.
 func login(t *testing.T, a *Adapter) platform.DeviceCode {
 	t.Helper()
 	var shown platform.DeviceCode
-	h, err := a.LoginInteractive(context.Background(), func(dc platform.DeviceCode) { shown = dc })
+	h, err := a.LoginInteractive(context.Background(), "", func(dc platform.DeviceCode) { shown = dc })
 	if err != nil || !h.OK {
 		t.Fatalf("login: %+v %v", h, err)
 	}
@@ -229,7 +229,7 @@ func TestChatModeAndOtherChannel(t *testing.T) {
 
 func TestUnknownChannel(t *testing.T) {
 	a, _, s, _ := setup(t, config.Target{Channel: "nobody"})
-	_, err := a.LoginInteractive(context.Background(), func(platform.DeviceCode) {})
+	_, err := a.LoginInteractive(context.Background(), "", func(platform.DeviceCode) {})
 	if err == nil || !strings.Contains(err.Error(), "no channel") {
 		t.Fatalf("err = %v", err)
 	}
