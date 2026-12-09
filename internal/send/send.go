@@ -7,7 +7,9 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -36,35 +38,56 @@ func NewID(t time.Time) string {
 	return t.UTC().Format("20060102T150405Z") + "-" + hex.EncodeToString(b[:])
 }
 
+// Request is what a person asked to send.
+type Request struct {
+	Template string            `json:"template"`        // empty: the config's default
+	Body     string            `json:"body,omitempty"`  // replaces the template's body (and its overrides)
+	Vars     map[string]string `json:"vars,omitempty"`  // win over the config's
+	To       []string          `json:"to,omitempty"`    // empty: the template's targets
+	Texts    map[string]string `json:"texts,omitempty"` // one target's finished text, as edited
+}
+
 // Prepare renders a template for each recipient. vars from the command line
 // win over the config's. A draft with a problem is still in the plan, so the
 // preview can show it; Run skips the blocked ones.
 func Prepare(cfg *config.Config, adapters map[string]platform.Adapter, templateName string, vars map[string]string, asked []string, now time.Time) (*Plan, error) {
-	name, tp, err := cfg.Template(templateName)
+	return Build(cfg, adapters, Request{Template: templateName, Vars: vars, To: asked}, now)
+}
+
+// Build is Prepare for a full Request.
+func Build(cfg *config.Config, adapters map[string]platform.Adapter, req Request, now time.Time) (*Plan, error) {
+	name, tp, err := cfg.Template(req.Template)
 	if err != nil {
 		return nil, err
 	}
-	ids, err := cfg.Recipients(tp, asked)
+	ids, err := cfg.Recipients(tp, req.To)
 	if err != nil {
 		return nil, err
 	}
 	if len(ids) == 0 {
 		return nil, errors.New("no targets: add one to config.toml, or enable one")
 	}
+	for id := range req.Texts {
+		if !slices.Contains(ids, id) {
+			return nil, fmt.Errorf("edited text for %q, which isn't in this send", id)
+		}
+	}
 	all := map[string]string{}
 	maps.Copy(all, cfg.Vars)
-	maps.Copy(all, vars)
-	p := &Plan{ID: NewID(now), At: now.UTC(), Template: name, Vars: vars}
+	maps.Copy(all, req.Vars)
+	p := &Plan{ID: NewID(now), At: now.UTC(), Template: name, Vars: req.Vars}
 	for _, id := range ids {
 		t := cfg.Targets[id]
 		body, mentions := tp.Body, t.Mentions
-		if o, ok := tp.Override[id]; ok {
-			if o.Body != "" {
-				body = o.Body
-			}
-			if o.Mentions != nil {
-				mentions = o.Mentions
-			}
+		o, hasOverride := tp.Override[id]
+		if hasOverride && o.Mentions != nil {
+			mentions = o.Mentions
+		}
+		switch {
+		case req.Body != "":
+			body = req.Body
+		case hasOverride && o.Body != "":
+			body = o.Body
 		}
 		these := maps.Clone(all)
 		these["platform"] = t.Kind
@@ -74,7 +97,9 @@ func Prepare(cfg *config.Config, adapters map[string]platform.Adapter, templateN
 			Text: text, Mentions: mentions, Attempt: 1,
 		}
 		var missing *template.MissingError
-		if errors.As(rerr, &missing) {
+		if edited, ok := req.Texts[id]; ok {
+			d.Text = edited
+		} else if errors.As(rerr, &missing) {
 			d.Problems = append(d.Problems, platform.Problem{Level: "error", Code: "missing-var", Message: missing.Error()})
 		}
 		if a, ok := adapters[id]; ok {

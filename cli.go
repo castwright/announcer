@@ -51,12 +51,13 @@ const usage = `announcer sends one go-live message to every platform at once.
 Usage:
   announcer init                      write an example config.toml
   announcer targets                   list targets and whether each is ready
-  announcer login <target>            store a target's webhook URL or app password
+  announcer login <target>            sign a target in (webhook URL, app password, or the browser)
   announcer logout <target>           forget it
   announcer preview [flags]           show each target's message, without sending
   announcer send [flags]              send it
   announcer history [-n N]            list past sends
   announcer retry [<send-id>|last]    send again to the targets that failed
+  announcer serve [--addr HOST:PORT]  the same, in a browser on this computer (default 127.0.0.1:7466)
   announcer version
 
 Flags for preview and send:
@@ -104,6 +105,8 @@ func run(ctx context.Context, args []string, env *Env) int {
 		err = cmdHistory(env, rest)
 	case "retry":
 		code, err = cmdRetry(ctx, env, rest)
+	case "serve":
+		err = cmdServe(ctx, env, rest)
 	default:
 		fmt.Fprintf(env.Stderr, "announcer: no command %q\n\n", cmd)
 		printUsage(env)
