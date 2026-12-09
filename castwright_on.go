@@ -53,6 +53,8 @@ type pluginHost struct {
 	mu        sync.Mutex
 	connected bool
 	stream    castwright.Stream
+	engine    *castwright.Adapter
+	readAt    time.Time // when the dock last had the engine's state read
 
 	sending sync.WaitGroup // sends still going out
 }
@@ -104,6 +106,9 @@ func cmdPlugin(ctx context.Context, env *Env, args []string) error {
 		Log:      say,
 		Shutdown: cancel,
 	})
+	h.mu.Lock()
+	h.engine = adapter
+	h.mu.Unlock()
 	if _, err := load(env); err != nil {
 		say("announcer: " + err.Error() + " (the dock says so until it's fixed)")
 	}
@@ -224,7 +229,26 @@ func errf(code int, format string, a ...any) *castwright.Error {
 
 // announce builds the go-live post and starts it. With wait it returns once
 // every target has answered; without, at once (an action has 5 s).
+// reread asks the engine for its state again, if it was last read more
+// than every ago. 0 means always.
+func (h *pluginHost) reread(every time.Duration) {
+	h.mu.Lock()
+	e := h.engine
+	stale := every == 0 || time.Since(h.readAt) >= every
+	if stale {
+		h.readAt = time.Now()
+	}
+	h.mu.Unlock()
+	if e == nil || !stale {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	e.Refresh(ctx)
+}
+
 func (h *pluginHost) announce(req announceRequest, wait bool) (*announced, *castwright.Error) {
+	h.reread(0)
 	l, err := load(h.env)
 	if err != nil {
 		return nil, errf(503, "announcer can't send: %v", err)
@@ -443,6 +467,7 @@ func (h *pluginHost) session(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *pluginHost) dockState(_ *http.Request, l *loaded) (any, int, error) {
+	h.reread(2 * time.Second)
 	h.mu.Lock()
 	s, connected := h.stream, h.connected
 	h.mu.Unlock()

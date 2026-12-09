@@ -404,12 +404,26 @@ func (a *Adapter) read(ctx context.Context, conn *ws.Conn, poke func()) error {
 				d.Reason = "no reason given"
 			}
 			return &shutdownError{d.Reason}
-		case f.Event == "live" || f.Event == "stream-info":
+		case f.Event == "live" || f.Event == "stream-info" || f.Event == "stream-type":
 			poke()
 		case f.Event == "plugin.action":
 			go a.action(ctx, f.Data)
 		}
 		// Anything else is from a later v1, or not for announcer.
+	}
+}
+
+// Refresh reads the engine's state now and hands it to the host before it
+// returns. A send calls it first, so it never goes out on a stream type or
+// title the engine has since changed: not every change comes as an event
+// (stream-type doesn't reach a plugin's token). It does nothing while
+// disconnected.
+func (a *Adapter) Refresh(ctx context.Context) {
+	a.mu.Lock()
+	connected := a.conn != nil
+	a.mu.Unlock()
+	if connected {
+		a.refresh(ctx)
 	}
 }
 
