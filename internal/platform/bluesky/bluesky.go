@@ -54,6 +54,9 @@ var Kind = platform.Kind{
 type Adapter struct {
 	deps platform.Deps
 	mu   sync.Mutex // one session refresh at a time
+	// CardService is where link cards come from first (see the package
+	// var). Tests point it at a fake.
+	CardService string
 }
 
 // New returns the adapter for one target.
@@ -61,7 +64,7 @@ func New(d platform.Deps) *Adapter {
 	if d.HTTP == nil {
 		d.HTTP = http.DefaultClient
 	}
-	return &Adapter{deps: d}
+	return &Adapter{deps: d, CardService: CardService}
 }
 
 func (a *Adapter) pds() string {
