@@ -27,6 +27,7 @@ type fakePDS struct {
 	records   map[string]map[string]any
 	blobs     int
 	dropNext  bool // take the next createRecord, then drop the connection
+	extracts  int
 	srv       *httptest.Server
 }
 
@@ -46,7 +47,16 @@ func (f *fakePDS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	switch r.URL.Path {
-	case "/page":
+	case "/extract":
+		f.extracts++
+		u := r.URL.Query().Get("url")
+		if !strings.HasSuffix(u, "/page") {
+			io.WriteString(w, `{"error":"failed to fetch"}`)
+			return
+		}
+		io.WriteString(w, `{"error":"","title":"IamMrCupp - Twitch","description":"from the card service","image":"`+f.srv.URL+`/thumb.jpg"}`)
+		return
+	case "/direct":
 		io.WriteString(w, `<html><head><title>fallback</title>
 <meta property="og:title" content="iammrcupp - Twitch">
 <meta property="og:description" content="Board repair, live">
@@ -118,12 +128,14 @@ func (f *fakePDS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func adapter(f *fakePDS) (*Adapter, *secrets.Memory) {
 	s := secrets.NewMemory()
-	return New(platform.Deps{
+	a := New(platform.Deps{
 		ID:      "bluesky",
 		Target:  config.Target{Kind: "bluesky", Handle: "iammrcupp.bsky.social", PDS: f.srv.URL, Langs: []string{"en"}},
 		Secrets: s,
 		HTTP:    f.srv.Client(),
-	}), s
+	})
+	a.CardService = f.srv.URL + "/extract"
+	return a, s
 }
 
 func draft(text string) platform.Draft {
@@ -182,7 +194,7 @@ func TestSendWithFacetsAndCard(t *testing.T) {
 		t.Errorf("link facet covers %q", d.Text[start:end])
 	}
 	ext := rec["embed"].(map[string]any)["external"].(map[string]any)
-	if ext["title"] != "iammrcupp - Twitch" || ext["description"] != "Board repair, live" || ext["thumb"] == nil {
+	if ext["title"] != "IamMrCupp - Twitch" || ext["description"] != "from the card service" || ext["thumb"] == nil {
 		t.Errorf("card = %v", ext)
 	}
 	if rec["langs"].([]any)[0] != "en" || f.blobs != 1 {
@@ -224,6 +236,24 @@ func TestUnknownThenRetryDoesNotDoublePost(t *testing.T) {
 	}
 	if len(f.records) != 1 {
 		t.Errorf("%d records: the retry double-posted", len(f.records))
+	}
+}
+
+func TestCardFallsBackToThePage(t *testing.T) {
+	f := newFake(t)
+	a, _ := adapter(f)
+	ctx := context.Background()
+	a.Login(ctx, pw)
+	d := a.Render(draft("live " + f.srv.URL + "/direct"))
+	if r := a.Send(ctx, d); r.State != platform.Sent || r.Note != "" {
+		t.Fatalf("send = %+v", r)
+	}
+	ext := f.records[RecordKey(d)]["embed"].(map[string]any)["external"].(map[string]any)
+	if ext["title"] != "iammrcupp - Twitch" || ext["description"] != "Board repair, live" || ext["thumb"] == nil {
+		t.Errorf("fallback card = %v", ext)
+	}
+	if f.extracts != 1 {
+		t.Errorf("card service asked %d times", f.extracts)
 	}
 }
 

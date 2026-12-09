@@ -3,6 +3,7 @@ package bluesky
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -22,6 +23,46 @@ type OpenGraph struct {
 }
 
 const maxPage = 1 << 20
+
+// CardService is Bluesky's own link-card extractor, the one the official app
+// uses. Some sites (Twitch among them) sometimes hand an unknown fetcher a
+// generic page; the extractor gets the real one. Empty means fetch the page
+// directly. Only the link goes to it, and the link is going on Bluesky anyway.
+var CardService = "https://cardyb.bsky.app/v1/extract"
+
+// extract asks CardService for a link's card.
+func (a *Adapter) extract(ctx context.Context, link string) (OpenGraph, error) {
+	svc := a.CardService
+	if svc == "" {
+		return OpenGraph{}, errors.New("no card service")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, svc+"?url="+url.QueryEscape(link), nil)
+	if err != nil {
+		return OpenGraph{}, err
+	}
+	req.Header.Set("User-Agent", UserAgent)
+	resp, err := a.deps.HTTP.Do(req)
+	if err != nil {
+		return OpenGraph{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return OpenGraph{}, fmt.Errorf("the card service answered HTTP %d", resp.StatusCode)
+	}
+	var out struct {
+		Error       string `json:"error"`
+		Title       string `json:"title"`
+		Description string `json:"description"`
+		Image       string `json:"image"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64*1024)).Decode(&out); err != nil {
+		return OpenGraph{}, err
+	}
+	if out.Error != "" || out.Title == "" {
+		return OpenGraph{}, errors.New("the card service had no card")
+	}
+	return OpenGraph{Title: out.Title, Description: out.Description, Image: out.Image}, nil
+}
 
 // fetchOG reads a page's Open Graph tags (falling back to <title> and the
 // description meta).
@@ -120,7 +161,10 @@ func finish(og OpenGraph, title, desc string) OpenGraph {
 // image as the thumbnail when it's small enough. A card without a thumbnail
 // is still a card; an error means no card at all.
 func (a *Adapter) card(ctx context.Context, s stored, link string) (map[string]any, error) {
-	og, err := a.fetchOG(ctx, link)
+	og, err := a.extract(ctx, link)
+	if err != nil {
+		og, err = a.fetchOG(ctx, link)
+	}
 	if err != nil {
 		return nil, err
 	}
