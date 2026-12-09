@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0](https://github.com/castwright/announcer/compare/v0.1.0...v0.2.0) (2026-12-09)
+
+
+### Features
+
+* **youtube:** live-chat posts with a loopback browser sign-in ([6555782](https://github.com/castwright/announcer/commit/6555782a115e60b1736c821a197c4812c8e1d106))
+* **youtube:** live-chat posts with a loopback browser sign-in ([861883a](https://github.com/castwright/announcer/commit/861883ad1dbd44015b45482ebefb64a29d316815))
+
 ## 0.1.0 (2026-12-09)
 
 
