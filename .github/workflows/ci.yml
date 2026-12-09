@@ -30,6 +30,9 @@ jobs:
           fi
       - run: go vet ./...
       - run: go test -race ./...
+      # Castwright mode left out: the build still works without it.
+      - run: go vet -tags nocastwright ./...
+      - run: go test -race -tags nocastwright ./...
       # Known vulnerabilities in the code announcer calls, its own and the Go
       # standard library's. A new advisory fails here until Go is updated.
       - name: govulncheck
@@ -50,6 +53,39 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go test ./...
+
+  # Castwright's own conformance suite (castwright-plugin-fake) against the
+  # binary, started the way the engine starts a plugin. The fake is built
+  # from a pinned commit until it has released binaries; move CASTWRIGHT_REF
+  # on when the plugin API changes.
+  castwright-conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CASTWRIGHT_REF: c8618b583379aac8fe00bb143e50bef3aabe6c9d
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: castwright/castwright
+          ref: ${{ env.CASTWRIGHT_REF }}
+          path: .castwright
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .castwright
+          key: plugin-fake
+      - name: Build castwright-plugin-fake
+        working-directory: .castwright
+        run: cargo build --release --locked -p castwright-plugin-fake
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Conformance
+        env:
+          CASTWRIGHT_PLUGIN_FAKE: ${{ github.workspace }}/.castwright/target/release/castwright-plugin-fake
+        run: go test -run 'TestCastwrightConformance' -v .
 
   build:
     runs-on: ubuntu-latest
