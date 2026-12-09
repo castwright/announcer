@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/castwright/announcer/compare/v0.2.0...v0.3.0) (2026-12-09)
+
+
+### Features
+
+* **web:** announcer serve, a local page to compose, preview, send and retry ([a729e6a](https://github.com/castwright/announcer/commit/a729e6a4b75a1d69a2519c25dad8ba43d20aa784))
+* **web:** announcer serve, a local page to compose, preview, send and retry ([3efe5e1](https://github.com/castwright/announcer/commit/3efe5e110ec396508e39d62d73af6c87bc51f613))
+
 ## [0.2.0](https://github.com/castwright/announcer/compare/v0.1.0...v0.2.0) (2026-12-09)
 
 
