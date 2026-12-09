@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.1](https://github.com/castwright/announcer/compare/v0.5.0...v0.5.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **castwright:** follow stream-type changes, and read the engine again before a send ([5014e0b](https://github.com/castwright/announcer/commit/5014e0b211969340c9494cf679d2448b6943d2bf))
+* **castwright:** follow stream-type changes, and read the engine again before a send ([0c4d001](https://github.com/castwright/announcer/commit/0c4d0013bab9cafbc00edcfc5201660bc551a715))
+
 ## [0.5.0](https://github.com/castwright/announcer/compare/v0.4.0...v0.5.0) (2026-12-09)
 
 
