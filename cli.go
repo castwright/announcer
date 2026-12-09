@@ -257,6 +257,10 @@ func cmdLogin(ctx context.Context, env *Env, args []string) error {
 		cctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 		defer cancel()
 		h, err := pa.LoginPasted(cctx, secret, func(dc platform.DeviceCode) {
+			if !dc.Paste {
+				fmt.Fprintf(env.Stdout, "Open this in a browser on this computer and sign in:\n\n  %s\n\nWaiting…\n", dc.URL)
+				return
+			}
 			fmt.Fprintf(env.Stdout, "Open this in a browser and sign in:\n\n  %s\n\n"+
 				"After you allow it, the browser lands on a localhost page that doesn't load.\n"+
 				"That's expected. Copy that page's address and paste it here.\n", dc.URL)

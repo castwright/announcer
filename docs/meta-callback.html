@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>announcer: Meta sign-in</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 34em; margin: 4em auto; padding: 0 1em; color: #222; }
+  @media (prefers-color-scheme: dark) { body { background: #111; color: #ddd; } a { color: #8ab4f8; } }
+</style>
+<p id="msg">This page hands a Meta sign-in back to
+<a href="https://github.com/castwright/announcer">announcer</a> on your computer.
+It only ever sends you to 127.0.0.1, and it keeps nothing.</p>
+<script>
+  // Meta only redirects to https, and announcer listens on plain http on
+  // 127.0.0.1 while `announcer login` runs. The port it's on is the first
+  // part of the state: "<port>.<random>". Anything else stays here.
+  const q = new URLSearchParams(location.search);
+  const m = /^(\d{1,5})\.[A-Za-z0-9_-]{16,}$/.exec(q.get("state") || "");
+  const port = m ? Number(m[1]) : 0;
+  if (port >= 1024 && port <= 65535) {
+    document.getElementById("msg").textContent = "Handing the sign-in back to announcer…";
+    location.replace("http://127.0.0.1:" + port + "/callback/meta" + location.search);
+  } else if (location.search) {
+    document.getElementById("msg").textContent =
+      "This sign-in didn't come from announcer on this computer, so there's nowhere to send it. Run announcer login again.";
+  }
+</script>
+</html>

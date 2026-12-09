@@ -65,19 +65,15 @@ func (p *pageLogin) gone(err error) error {
 
 // login runs the dialog and returns the Page this target names.
 func (p *pageLogin) login(ctx context.Context, appSecret string, show func(platform.DeviceCode), paste func() (string, error)) (page, error) {
-	state := randomState()
-	show(platform.DeviceCode{URL: p.DialogURL + "/" + p.version() + "/dialog/oauth?" + url.Values{
-		"client_id":     {p.deps.Target.ClientID},
-		"config_id":     {p.deps.Target.ConfigID},
-		"redirect_uri":  {p.redirect()},
-		"response_type": {"code"},
-		"state":         {state},
-	}.Encode()})
-	pasted, err := paste()
-	if err != nil {
-		return page{}, err
-	}
-	code, err := codeFrom(pasted, state)
+	code, redirect, err := p.authorize(ctx, func(redirect, state string) string {
+		return p.DialogURL + "/" + p.version() + "/dialog/oauth?" + url.Values{
+			"client_id":     {p.deps.Target.ClientID},
+			"config_id":     {p.deps.Target.ConfigID},
+			"redirect_uri":  {redirect},
+			"response_type": {"code"},
+			"state":         {state},
+		}.Encode()
+	}, show, paste)
 	if err != nil {
 		return page{}, err
 	}
@@ -87,7 +83,7 @@ func (p *pageLogin) login(ctx context.Context, appSecret string, show func(platf
 	if err := p.call(ctx, http.MethodGet, p.graph()+"/oauth/access_token", url.Values{
 		"client_id":     {p.deps.Target.ClientID},
 		"client_secret": {appSecret},
-		"redirect_uri":  {p.redirect()},
+		"redirect_uri":  {redirect},
 		"code":          {code},
 	}, &short); err != nil {
 		return page{}, fmt.Errorf("trading the code for a token: %w", err)

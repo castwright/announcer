@@ -20,8 +20,9 @@ import (
 // fakeMeta is threads.com, graph.threads.com, facebook.com and
 // graph.facebook.com in one.
 type fakeMeta struct {
-	t  *testing.T
-	mu sync.Mutex
+	t        *testing.T
+	mu       sync.Mutex
+	redirect string // the redirect_uri the code exchange has to carry
 
 	threadsToken string // the live long-lived Threads token
 	refreshed    int
@@ -57,7 +58,7 @@ func (f *fakeMeta) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Threads
 	case p == "/oauth/access_token":
 		if r.Form.Get("client_secret") != "tsecret" || r.Form.Get("code") != "tcode" ||
-			r.Form.Get("redirect_uri") != DefaultRedirect || r.Form.Get("grant_type") != "authorization_code" {
+			r.Form.Get("redirect_uri") != f.redirect || r.Form.Get("grant_type") != "authorization_code" {
 			f.graphError(w, 100, "bad exchange")
 			return
 		}
@@ -104,7 +105,7 @@ func (f *fakeMeta) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		io.WriteString(w, `{"access_token":"fblong","token_type":"bearer"}`)
 	case p == "/v27.0/oauth/access_token":
-		if r.Form.Get("code") != "fbcode" || r.Form.Get("client_secret") != "fbsecret" || r.Form.Get("redirect_uri") != DefaultRedirect {
+		if r.Form.Get("code") != "fbcode" || r.Form.Get("client_secret") != "fbsecret" || r.Form.Get("redirect_uri") != f.redirect {
 			f.graphError(w, 100, "bad fb code")
 			return
 		}
@@ -161,7 +162,7 @@ type clock struct{ now time.Time }
 func (c *clock) Now() time.Time { return c.now }
 
 func serve(t *testing.T) (*fakeMeta, *httptest.Server) {
-	f := &fakeMeta{t: t, readyAt: 1, pageToken: "pt"}
+	f := &fakeMeta{t: t, readyAt: 1, pageToken: "pt", redirect: PasteRedirect}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	return f, srv
@@ -172,7 +173,7 @@ func serve(t *testing.T) (*fakeMeta, *httptest.Server) {
 func pasteFrom(shown *string, code string) func() (string, error) {
 	return func() (string, error) {
 		u, _ := url.Parse(*shown)
-		return DefaultRedirect + "?code=" + code + "&state=" + u.Query().Get("state") + "#_", nil
+		return PasteRedirect + "?code=" + code + "&state=" + u.Query().Get("state") + "#_", nil
 	}
 }
 
@@ -203,7 +204,7 @@ func TestCodeFrom(t *testing.T) {
 func newThreads(t *testing.T) (*Threads, *fakeMeta, *secrets.Memory, *clock) {
 	f, srv := serve(t)
 	store := secrets.NewMemory()
-	a := NewThreads(platform.Deps{ID: "threads", Target: config.Target{Kind: "threads", ClientID: "tid"}, Secrets: store, HTTP: srv.Client()})
+	a := NewThreads(platform.Deps{ID: "threads", Target: config.Target{Kind: "threads", ClientID: "tid", RedirectURI: PasteRedirect}, Secrets: store, HTTP: srv.Client()})
 	a.AuthURL, a.GraphURL = srv.URL+"/oauth/authorize", srv.URL
 	c := &clock{now: time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)}
 	a.Now = c.Now
@@ -223,7 +224,7 @@ func TestThreads(t *testing.T) {
 		t.Errorf("detail %q", h.Detail)
 	}
 	q, _ := url.Parse(shown)
-	if q.Query().Get("scope") != ThreadsScopes || q.Query().Get("redirect_uri") != DefaultRedirect || q.Query().Get("client_id") != "tid" {
+	if q.Query().Get("scope") != ThreadsScopes || q.Query().Get("redirect_uri") != PasteRedirect || q.Query().Get("client_id") != "tid" {
 		t.Errorf("auth URL %s", shown)
 	}
 	raw, _ := store.Get("threads")
@@ -234,7 +235,7 @@ func TestThreads(t *testing.T) {
 	// A wrong state stores nothing.
 	store.Delete("threads")
 	_, err = a.LoginPasted(ctx, "tsecret", func(platform.DeviceCode) {}, func() (string, error) {
-		return DefaultRedirect + "?code=tcode&state=nope", nil
+		return PasteRedirect + "?code=tcode&state=nope", nil
 	})
 	if err == nil {
 		t.Fatal("a pasted address from another sign-in was taken")
@@ -316,7 +317,7 @@ const twoPages = `{"data":[
  {"id":"222","name":"Emotional Support Pizza","access_token":"pt2"}]}`
 
 func pageDeps(t *testing.T, srv *httptest.Server, kind, page string) platform.Deps {
-	return platform.Deps{ID: kind, Target: config.Target{Kind: kind, ClientID: "fbid", ConfigID: "cfg", Page: page},
+	return platform.Deps{ID: kind, Target: config.Target{Kind: kind, ClientID: "fbid", ConfigID: "cfg", Page: page, RedirectURI: PasteRedirect},
 		Secrets: secrets.NewMemory(), HTTP: srv.Client()}
 }
 
@@ -423,5 +424,71 @@ func TestInstagram(t *testing.T) {
 	r = a.Send(tctx, d)
 	if r.State != platform.Failed || f.igPublish != 1 {
 		t.Errorf("slow picture %+v", r)
+	}
+}
+
+// TestCatch is the default sign-in: the bounce page sends the browser to the
+// port in the state, and announcer catches the code without a paste.
+func TestCatch(t *testing.T) {
+	ctx := context.Background()
+	f, srv := serve(t)
+	f.redirect = BounceRedirect
+	a := NewThreads(platform.Deps{ID: "threads", Target: config.Target{Kind: "threads", ClientID: "tid"},
+		Secrets: secrets.NewMemory(), HTTP: srv.Client()})
+	a.AuthURL, a.GraphURL = srv.URL+"/oauth/authorize", srv.URL
+
+	browser := func(dc platform.DeviceCode) {
+		if dc.Paste {
+			t.Errorf("asked for a paste with the bounce page as the redirect")
+		}
+		u, _ := url.Parse(dc.URL)
+		q := u.Query()
+		if q.Get("redirect_uri") != BounceRedirect {
+			t.Errorf("redirect %q", q.Get("redirect_uri"))
+		}
+		state := q.Get("state")
+		port, _, ok := strings.Cut(state, ".")
+		if !ok {
+			t.Errorf("state %q has no port", state)
+		}
+		go func() {
+			// What the bounce page does, after a stray from another sign-in.
+			base := "http://127.0.0.1:" + port + "/callback/meta?"
+			if resp, err := http.Get(base + "code=x&state=" + port + ".other"); err == nil {
+				if resp.StatusCode != 400 {
+					t.Errorf("a stray sign-in got %d", resp.StatusCode)
+				}
+				resp.Body.Close()
+			}
+			resp, err := http.Get(base + "code=tcode&state=" + url.QueryEscape(state))
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			body, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if !strings.Contains(string(body), "Signed in") {
+				t.Errorf("callback page %s", body)
+			}
+		}()
+	}
+	h, err := a.LoginPasted(ctx, "tsecret", browser, func() (string, error) {
+		t.Error("asked for a paste")
+		return "", io.EOF
+	})
+	if err != nil || !strings.Contains(h.Detail, "@iammrcupp") {
+		t.Fatalf("%+v %v", h, err)
+	}
+
+	// Meta says no: the error comes back through the page too.
+	a.deps.Secrets.Delete("threads")
+	_, err = a.LoginPasted(ctx, "tsecret", func(dc platform.DeviceCode) {
+		u, _ := url.Parse(dc.URL)
+		state := u.Query().Get("state")
+		port, _, _ := strings.Cut(state, ".")
+		go http.Get("http://127.0.0.1:" + port + "/callback/meta?error=access_denied&error_reason=user_denied&state=" + url.QueryEscape(state))
+	}, nil)
+	if err == nil || !strings.Contains(err.Error(), "user_denied") {
+		t.Errorf("denied: %v", err)
 	}
 }
