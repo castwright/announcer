@@ -23,6 +23,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/castwright/announcer/internal/castwright"
 	"github.com/castwright/announcer/internal/history"
@@ -52,6 +53,8 @@ type pluginHost struct {
 	mu        sync.Mutex
 	connected bool
 	stream    castwright.Stream
+
+	sending sync.WaitGroup // sends still going out
 }
 
 func cmdPlugin(ctx context.Context, env *Env, args []string) error {
@@ -113,6 +116,15 @@ func cmdPlugin(ctx context.Context, env *Env, args []string) error {
 	err = serveUntil(ctx, ln, h.ws.routes())
 	cancel()
 	<-adapter.Done()
+	// Let a send that's going out finish and reach history, within the
+	// engine's 2 s grace.
+	finished := make(chan struct{})
+	go func() { h.sending.Wait(); close(finished) }()
+	select {
+	case <-finished:
+	case <-time.After(1500 * time.Millisecond):
+		fmt.Fprintln(env.Stderr, "announcer: stopped with a send still going out; `announcer history` shows how far it got.")
+	}
 	return err
 }
 
@@ -288,7 +300,9 @@ func (h *pluginHost) announce(req announceRequest, wait bool) (*announced, *cast
 // deliver sends drafts, holding sendMu (which the caller took) until done.
 func (h *pluginHost) deliver(l *loaded, log *history.Log, drafts []platform.Draft, wait bool) {
 	done := make(chan struct{})
+	h.sending.Add(1)
 	go func() {
+		defer h.sending.Done()
 		defer close(done)
 		defer h.ws.sendMu.Unlock()
 		send.Run(context.Background(), drafts, l.adapters, func(d platform.Draft, r platform.Result) {
