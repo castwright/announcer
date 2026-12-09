@@ -134,6 +134,10 @@ plugin. Going live gets the Announce dock ready, with the stream's title,
 category and stream type filled in. It still waits for you to tap it. A
 Stream Deck key can call `announce.send` instead.
 
+You need the engine first. Each [Castwright release](https://github.com/castwright/castwright/releases)
+has a `.deb` for Ubuntu and a macOS tarball; the engine's README covers
+[installing them](https://github.com/castwright/castwright#install).
+
 To install it, put the release archive's files in
 `<config>/castwright/plugins/announcer/` (`~/.config` on Linux,
 `~/Library/Application Support` on macOS, `%APPDATA%` on Windows), then enable
