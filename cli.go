@@ -236,6 +236,19 @@ func cmdLogin(ctx context.Context, env *Env, args []string) error {
 	if err != nil {
 		return err
 	}
+	if ia, ok := l.adapters[id].(platform.Interactive); ok {
+		cctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+		defer cancel()
+		h, err := ia.LoginInteractive(cctx, func(dc platform.DeviceCode) {
+			fmt.Fprintf(env.Stdout, "Open %s and enter the code %s (it lasts %s). Waiting…\n",
+				dc.URL, dc.UserCode, dc.ExpiresIn.Round(time.Minute))
+		})
+		if err != nil {
+			return fmt.Errorf("%s: %w (nothing stored)", id, err)
+		}
+		fmt.Fprintf(env.Stdout, "✓ %s: %s. Stored in the keyring.\n", id, h.Detail)
+		return nil
+	}
 	kind := env.Kinds[l.cfg.Targets[id].Kind]
 	var secret string
 	if env.IsTTY {

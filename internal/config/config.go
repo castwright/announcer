@@ -43,6 +43,12 @@ type Target struct {
 	AvatarURL string   `toml:"avatar_url"` // overrides the webhook's avatar
 	ThreadID  string   `toml:"thread_id"`  // post into a thread or forum post
 
+	// twitch
+	ClientID string `toml:"client_id"` // the Twitch app's client ID (a public client; not a secret)
+	Channel  string `toml:"channel"`   // whose chat; defaults to the signed-in account
+	Color    string `toml:"color"`     // announcement colour: primary, blue, green, orange, purple
+	Message  string `toml:"message"`   // "announcement" (default) or "chat"
+
 	// bluesky
 	Handle string   `toml:"handle"` // e.g. iammrcupp.bsky.social
 	PDS    string   `toml:"pds"`    // defaults to https://bsky.social
@@ -139,6 +145,17 @@ func (c *Config) check(kinds []string) error {
 		}
 		if t.Kind == "bluesky" && t.Handle == "" {
 			return fmt.Errorf("targets.%s: a bluesky target needs handle", id)
+		}
+		if t.Kind == "twitch" {
+			if t.ClientID == "" {
+				return fmt.Errorf("targets.%s: a twitch target needs client_id (your Twitch app's, from dev.twitch.tv/console)", id)
+			}
+			if t.Color != "" && !slices.Contains([]string{"primary", "blue", "green", "orange", "purple"}, t.Color) {
+				return fmt.Errorf("targets.%s: color %q isn't one of primary, blue, green, orange, purple", id, t.Color)
+			}
+			if t.Message != "" && t.Message != "announcement" && t.Message != "chat" {
+				return fmt.Errorf("targets.%s: message is \"announcement\" or \"chat\"", id)
+			}
 		}
 	}
 	for name, tp := range c.Templates {
@@ -270,6 +287,13 @@ kind = "discord"
 [targets.bluesky]
 kind = "bluesky"
 handle = "yourname.bsky.social"
+
+# [targets.twitch]
+# kind = "twitch"
+# client_id = "..."      # your Twitch app's (dev.twitch.tv/console, a public client)
+# color = "purple"       # announcement colour: primary, blue, green, orange, purple
+# message = "chat"       # a plain chat line instead of an announcement
+# channel = "someone"    # another channel you moderate; defaults to your own
 
 [templates.live]
 body = "Live now: {title} — {url}"

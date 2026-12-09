@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-var kinds = []string{"bluesky", "discord"}
+var kinds = []string{"bluesky", "discord", "twitch"}
 
 const good = `
 default = "bench"
@@ -76,6 +76,9 @@ func TestParseRejects(t *testing.T) {
 		"bad id":            "[targets.A]\nkind = \"discord\"\n",
 		"bad mention":       "[targets.a]\nkind = \"discord\"\nmentions = [\"here\"]\n",
 		"bluesky no handle": "[targets.a]\nkind = \"bluesky\"\n",
+		"twitch no client":  "[targets.a]\nkind = \"twitch\"\n",
+		"twitch bad color":  "[targets.a]\nkind = \"twitch\"\nclient_id = \"x\"\ncolor = \"red\"\n",
+		"twitch bad mode":   "[targets.a]\nkind = \"twitch\"\nclient_id = \"x\"\nmessage = \"whisper\"\n",
 		"bad var":           "[vars]\nTitle = \"x\"\n",
 		"empty body":        "[templates.a]\nbody = \" \"\n",
 		"unknown target":    "[templates.a]\nbody = \"x\"\ntargets = [\"b\"]\n",

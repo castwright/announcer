@@ -97,6 +97,20 @@ type Adapter interface {
 	Login(ctx context.Context, secret string) (Health, error)
 }
 
+// Interactive is an adapter whose login is a flow in the browser (a device
+// code) rather than a secret typed in. show tells the person where to go
+// and what to enter; LoginInteractive returns once they have, or ctx ends.
+type Interactive interface {
+	LoginInteractive(ctx context.Context, show func(DeviceCode)) (Health, error)
+}
+
+// DeviceCode is what a person needs to finish a device-code login.
+type DeviceCode struct {
+	URL       string // open this
+	UserCode  string // and enter this, if the URL doesn't carry it
+	ExpiresIn time.Duration
+}
+
 // Deps are what an adapter is built from.
 type Deps struct {
 	ID      string

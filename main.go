@@ -16,6 +16,7 @@ import (
 	"github.com/castwright/announcer/internal/platform"
 	"github.com/castwright/announcer/internal/platform/bluesky"
 	"github.com/castwright/announcer/internal/platform/discord"
+	"github.com/castwright/announcer/internal/platform/twitch"
 	"github.com/castwright/announcer/internal/secrets"
 )
 
@@ -26,6 +27,7 @@ var version = "dev"
 var kinds = map[string]platform.Kind{
 	discord.Kind.Name: discord.Kind,
 	bluesky.Kind.Name: bluesky.Kind,
+	twitch.Kind.Name:  twitch.Kind,
 }
 
 func main() {
