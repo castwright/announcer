@@ -262,6 +262,26 @@ func TestCastwrightPlugin(t *testing.T) {
 		t.Errorf("send while off air: %s", got)
 	}
 
+	// The stream type changes off air: the dock follows it, by the engine's
+	// event when one comes (a stream-type event doesn't reach a plugin's
+	// token today) and by reading it again when none does.
+	for _, want := range []struct {
+		id, template string
+		event        bool
+	}{{"BENCH", "bench", true}, {"DJ", "dj", true}, {"BENCH", "bench", false}, {"DJ", "dj", false}} {
+		reply := map[string]any{"active": want.id, "types": []any{
+			map[string]any{"id": "BENCH", "name": "Bench"}, map[string]any{"id": "DJ", "name": "DJ set"}}}
+		engine.Answer("stream-type.get", reply)
+		if want.event {
+			conn.Event("stream-type", reply)
+		}
+		waitFor(t, "template "+want.template, func() bool {
+			_, s := p.dock("GET", "/api/dock/state", "")
+			json.Unmarshal([]byte(s), &st)
+			return st.Template == want.template
+		})
+	}
+
 	// Going live: the dock gets ready; nothing posts by itself.
 	engine.Answer("live.get", map[string]any{"live": true, "since_unix": 1765300000, "recording": true,
 		"youtube": []any{map[string]any{"output": "yt", "state": "live", "broadcast": map[string]any{"id": "abc123", "title": "x", "source": "created", "auto_stop": true}}}})
