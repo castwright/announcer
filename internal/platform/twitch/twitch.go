@@ -342,7 +342,7 @@ func (a *Adapter) Login(context.Context, string) (platform.Health, error) {
 
 // LoginInteractive runs Twitch's device code flow: show the code, wait for
 // the person to approve, store the tokens.
-func (a *Adapter) LoginInteractive(ctx context.Context, show func(platform.DeviceCode)) (platform.Health, error) {
+func (a *Adapter) LoginInteractive(ctx context.Context, _ string, show func(platform.DeviceCode)) (platform.Health, error) {
 	if a.deps.Target.ClientID == "" {
 		return platform.Health{}, errors.New("this target has no client_id in config.toml")
 	}

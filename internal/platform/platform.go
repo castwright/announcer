@@ -18,7 +18,7 @@ import (
 )
 
 // Problem is something the preview has to show. An "error" blocks the send
-// for that target; a "warn" doesn't.
+// for that target; a "warn" doesn't; an "info" is only a note.
 type Problem struct {
 	Level   string `json:"level"`
 	Code    string `json:"code"`
@@ -97,17 +97,18 @@ type Adapter interface {
 	Login(ctx context.Context, secret string) (Health, error)
 }
 
-// Interactive is an adapter whose login is a flow in the browser (a device
-// code) rather than a secret typed in. show tells the person where to go
-// and what to enter; LoginInteractive returns once they have, or ctx ends.
+// Interactive is an adapter whose login is a flow in the browser rather
+// than a secret typed in. secret is what Kind.Prompt asked for first, if
+// anything. show tells the person where to go and what to enter;
+// LoginInteractive returns once they have, or ctx ends.
 type Interactive interface {
-	LoginInteractive(ctx context.Context, show func(DeviceCode)) (Health, error)
+	LoginInteractive(ctx context.Context, secret string, show func(DeviceCode)) (Health, error)
 }
 
-// DeviceCode is what a person needs to finish a device-code login.
+// DeviceCode is what a person needs to finish a browser login.
 type DeviceCode struct {
 	URL       string // open this
-	UserCode  string // and enter this, if the URL doesn't carry it
+	UserCode  string // and enter this; empty when there's nothing to type
 	ExpiresIn time.Duration
 }
 
