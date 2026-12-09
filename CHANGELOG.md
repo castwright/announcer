@@ -1,0 +1,18 @@
+# Changelog
+
+## 0.1.0 (2026-12-09)
+
+
+### Features
+
+* **cli:** init, targets, login, preview, send, history and retry ([e792c0d](https://github.com/castwright/announcer/commit/e792c0d04c66333e986cda466fefe4909cdabdbc))
+* **core:** config, keyring secrets, templates, text counts, send and history ([62e3ac7](https://github.com/castwright/announcer/commit/62e3ac7061c4071a0d9ee8935001788211d87e76))
+* Phase 0 core, Discord and Bluesky ([c5778d8](https://github.com/castwright/announcer/commit/c5778d869b23c580b55a6a68d9a6f3f3ad388cf1))
+* **platform:** Discord webhook and Bluesky adapters ([0ade3c4](https://github.com/castwright/announcer/commit/0ade3c4c98466560a913a100fe0b86cd1898155b))
+* **twitch:** chat announcements with a device-code sign-in ([27f2a41](https://github.com/castwright/announcer/commit/27f2a41524c610b4edc5cf2bbd00a746c7082807))
+* **twitch:** chat announcements, and real link cards on Bluesky ([6496a27](https://github.com/castwright/announcer/commit/6496a27b346a614ac682542d4e38cbdf6d5cf77a))
+
+
+### Bug Fixes
+
+* **bluesky:** take link cards from Bluesky's card service first ([f6b3395](https://github.com/castwright/announcer/commit/f6b3395accb4dcb182a3cd33357ca83e99589279))
