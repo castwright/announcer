@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.1](https://github.com/castwright/announcer/compare/v0.6.0...v0.6.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **deps:** build with Go 1.27.5 for the encoding/json fix ([a45fff0](https://github.com/castwright/announcer/commit/a45fff046f6aab7d12a8ec0465cfc15327b15d82))
+* **deps:** build with Go 1.27.5 for the encoding/json fix ([3196dba](https://github.com/castwright/announcer/commit/3196dba5418089d2806d90fc782acdd024629ca2))
+
 ## [0.6.0](https://github.com/castwright/announcer/compare/v0.5.1...v0.6.0) (2026-12-09)
 
 
