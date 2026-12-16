@@ -12,7 +12,7 @@ version = "0.0.0-dev"
 api = "1"
 licence = "MIT"
 homepage = "https://github.com/castwright/announcer"
-description = "One go-live post to Discord, Bluesky, Twitch and YouTube, one tap from the dock."
+description = "One go-live post to Discord, Bluesky, Threads, Facebook, Instagram, Twitch and YouTube, one tap from the dock."
 
 permissions = ["state:read", "actions:provide", "docks:provide"]
 

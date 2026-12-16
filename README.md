@@ -11,7 +11,7 @@ didn't.
 
 It's one small executable that runs on your own machine. Secrets live in your
 OS keyring, never in a file. Part of [Castwright](https://github.com/castwright),
-and it'll run as a Castwright plugin too, but it doesn't need Castwright.
+and it runs as a Castwright plugin too, but it doesn't need Castwright.
 
 ## Platforms
 
@@ -60,7 +60,8 @@ announcer serve                    # or do all of that in a browser
 
 Twitch and YouTube sign in through the browser: `announcer login twitch` shows
 a code to enter at twitch.tv/activate, and `announcer login youtube` asks for
-your Google OAuth client's secret, then gives you a link to open.
+your Google OAuth client's secret, then gives you a link to open. Like the
+Meta app secrets below, it's asked for once and reused on later logins.
 
 ### Meta: Threads, Facebook and Instagram
 
@@ -276,6 +277,9 @@ Credential Manager. It's under the service `announcer`, one entry per target.
 Nothing secret goes in `config.toml`, `history.jsonl` or the output.
 `ANNOUNCER_KEYRING_SERVICE` moves everything to another service, which is handy
 for testing.
+
+What announcer stores, what it sends and how to remove it:
+[docs/PRIVACY.md](docs/PRIVACY.md).
 
 ## Building
 
